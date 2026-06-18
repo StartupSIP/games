@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ObstacleDrive!</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; font-family: 'Arial Rounded MT Bold', Arial, sans-serif; overflow: hidden; }
+canvas { display: block; touch-action: none; cursor: pointer; border-radius: 12px; box-shadow: 0 0 40px rgba(0,0,0,0.6); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const W = 480, H = 640;
+canvas.width = W;
+canvas.height = H;
+
+const HORIZON = H * 0.42;
+const CAR_Y = H - 100;
+
+const S = { MENU:0, DRIVING:1, APPROACH:2, TOOLBOX:3, CLEARING:4, WIN:5, GAMEOVER:6 };
+
+const OBSTACLES = [
+  { name:'deer',    emoji:'🦌', tool:'apple',  hint:'Deer love apples!',      clear:'The deer trots off to munch apples! 🍎', color:'#7ed87e' },
+  { name:'boulder', emoji:'🪨', tool:'shovel', hint:'Try digging with the shovel!', clear:'You dug a tunnel right under it! ⛏️', color:'#aaaaaa' },
+  { name:'water',   emoji:'🌊', tool:'planks', hint:'Build something to float on!', clear:'You built a raft and sailed across! 🛶', color:'#6ab0e8' },
+  { name:'bear',    emoji:'🐻', tool:'apple',  hint:'Bears love apples!',      clear:'The bear lumbers away for a snack! 🍎', color:'#c8956b' },
+];
+
+const TOOLS = [
+  { name:'apple',  emoji:'🍎', label:'Apple' },
+  { name:'shovel', emoji:'⛏️',  label:'Shovel' },
+  { name:'planks', emoji:'🪵',  label:'Planks' },
+];
+
+const SCHEDULE = [
+  { dist:130, obs: OBSTACLES[0] },
+  { dist:240, obs: OBSTACLES[1] },
+  { dist:340, obs: OBSTACLES[2] },
+  { dist:430, obs: OBSTACLES[3] },
+];
+const MAX_DIST = 520;
+
+let state, roadOff, dist, hearts, wrongCount, queue, cur, approachT,
+    clearT, clearObs, shakeT, toast, toastColor, toastT, winStars, toolBtns;
+
+function init() {
+  state = S.DRIVING;
+  roadOff = 0; dist = 0; hearts = 3; wrongCount = 0;
+  queue = SCHEDULE.map(x => ({ ...x }));
+  cur = null; approachT = 0; clearT = 0; clearObs = null;
+  shakeT = 0; toast = ''; toastColor = '#fff'; toastT = 0;
+  winStars = 0; toolBtns = [];
+}
+
+function drawSky() {
+  ctx.fillStyle = '#5ab3e8';
+  ctx.fillRect(0, 0, W, HORIZON);
+  ctx.fillStyle = '#ffe14d';
+  ctx.beginPath(); ctx.arc(W*0.78, HORIZON*0.28, 36, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  [[90,55,1],[260,35,1.2],[390,65,0.85]].forEach(([cx,cy,s]) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26*s, 0, Math.PI*2);
+    ctx.arc(cx+22*s, cy-9*s, 20*s, 0, Math.PI*2);
+    ctx.arc(cx+44*s, cy, 23*s, 0, Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function drawRoad() {
+  const N = 80;
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N, t1 = (i+1) / N;
+    const y0 = HORIZON + (H - HORIZON) * t0;
+    const y1 = HORIZON + (H - HORIZON) * t1;
+    const rw0 = W * (0.09 + 0.78 * t0);
+    const rw1 = W * (0.09 + 0.78 * t1);
+    const rx0 = (W - rw0) / 2, rx1 = (W - rw1) / 2;
+
+    const seg = Math.floor(t0 * 14 + roadOff / 18);
+    ctx.fillStyle = seg % 2 === 0 ? '#3d9e3d' : '#48b848';
+    ctx.fillRect(0, y0, W, y1 - y0);
+
+    ctx.fillStyle = seg % 2 === 0 ? '#606060' : '#6e6e6e';
+    ctx.beginPath();
+    ctx.moveTo(rx0, y0); ctx.lineTo(rx0+rw0, y0);
+    ctx.lineTo(rx1+rw1, y1); ctx.lineTo(rx1, y1);
+    ctx.fill();
+
+    if (Math.floor(t0 * 14 + roadOff / 18) % 2 === 0) {
+      ctx.fillStyle = '#ffe14d';
+      const dw0 = rw0 * 0.025, dw1 = rw1 * 0.025;
+      ctx.beginPath();
+      ctx.moveTo(W/2-dw0, y0); ctx.lineTo(W/2+dw0, y0);
+      ctx.lineTo(W/2+dw1, y1); ctx.lineTo(W/2-dw1, y1);
+      ctx.fill();
+    }
+
+    const kw0 = rw0*0.015, kw1 = rw1*0.015;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(rx0-kw0, y0); ctx.lineTo(rx0+kw0, y0);
+    ctx.lineTo(rx1+kw1, y1); ctx.lineTo(rx1-kw1, y1); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(rx0+rw0-kw0, y0); ctx.lineTo(rx0+rw0+kw0, y0);
+    ctx.lineTo(rx1+rw1+kw1, y1); ctx.lineTo(rx1+rw1-kw1, y1); ctx.fill();
+  }
+}
+
+function drawCar(shakeX=0) {
+  const cx = W/2 + shakeX;
+  const by = H - 10;
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.roundRect(cx-55, by-95, 110, 70, 10); ctx.fill();
+  ctx.fillStyle = '#e74c3c';
+  ctx.beginPath(); ctx.roundRect(cx-42, by-130, 84, 48, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(140,210,255,0.82)';
+  ctx.beginPath(); ctx.roundRect(cx-36, by-124, 72, 36, 6); ctx.fill();
+  ctx.fillStyle = '#111';
+  [[-38,by-30,18,14],[38,by-30,18,14]].forEach(([ox,oy,rw,rh]) => {
+    ctx.beginPath(); ctx.ellipse(cx+ox, oy, rw, rh, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#555';
+    ctx.beginPath(); ctx.ellipse(cx+ox, oy, 10, 8, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#111';
+  });
+  ctx.fillStyle = '#ffe14d';
+  [[-50,by-68],[50,by-68]].forEach(([ox,oy]) => {
+    ctx.beginPath(); ctx.arc(cx+ox, oy, 7, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle = '#ff6b6b';
+  [[-40,by-25],[40,by-25]].forEach(([ox,oy]) => {
+    ctx.beginPath(); ctx.arc(cx+ox, oy, 5, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.roundRect(cx-18, by-8, 36, 8, 4);
+  ctx.fill();
+}
+
+function drawObstacle(obs, progress) {
+  const t = Math.min(progress, 1);
+  const size = 28 + t * 110;
+  const y = HORIZON + (CAR_Y - HORIZON - 60) * Math.pow(t, 0.6) + size * 0.5;
+  ctx.font = `${size}px serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(obs.emoji, W/2, y);
+}
+
+function drawFlag() {
+  const t = dist / MAX_DIST;
+  const fSize = 18 + t * 52;
+  const y = HORIZON + (CAR_Y - HORIZON - 40) * Math.pow(t, 0.5) + fSize * 0.5;
+  ctx.font = `${fSize}px serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🏁', W/2, y);
+}
+
+function drawHUD() {
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.roundRect(8, 8, W-16, 44, 10); ctx.fill();
+  ctx.font = '26px serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < 3; i++) {
+    ctx.fillText(i < hearts ? '❤️' : '🖤', 14 + i*30, 30);
+  }
+  const barX = 105, barW = W - 145, barH = 14, barY = 23;
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.roundRect(barX, barY, barW, barH, 7); ctx.fill();
+  const pct = Math.min(dist / MAX_DIST, 1);
+  ctx.fillStyle = '#2ecc71';
+  if (pct > 0) { ctx.beginPath(); ctx.roundRect(barX, barY, barW * pct, barH, 7); ctx.fill(); }
+  ctx.font = '18px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🚗', barX - 12, barY + barH/2);
+  ctx.fillText('🏁', barX + barW + 12, barY + barH/2);
+}
+
+function drawToast() {
+  if (!toast || toastT <= 0) return;
+  const alpha = Math.min(1, toastT / 20);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = toastColor;
+  const tw = Math.min(W - 30, ctx.measureText(toast).width + 40);
+  ctx.beginPath(); ctx.roundRect(W/2 - tw/2, 60, tw, 44, 10); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 15px Arial';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(toast, W/2, 82);
+  ctx.globalAlpha = 1;
+}
+
+function drawToolbox(obs) {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, W, H);
+
+  const pw = 400, ph = 300, px = (W-pw)/2, py = (H-ph)/2 - 10;
+  ctx.fillStyle = '#f9c74f';
+  ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 20); ctx.fill();
+  ctx.strokeStyle = '#f4a60e'; ctx.lineWidth = 4; ctx.stroke();
+
+  ctx.font = '62px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(obs.emoji, W/2, py + 78);
+
+  ctx.fillStyle = '#333';
+  ctx.font = 'bold 17px Arial';
+  ctx.fillText(`A ${obs.name} is blocking the road!`, W/2, py + 128);
+  ctx.font = '14px Arial';
+  ctx.fillStyle = '#555';
+  ctx.fillText('Pick the right tool:', W/2, py + 150);
+
+  toolBtns = [];
+  const spacing = pw / (TOOLS.length + 1);
+  TOOLS.forEach((tool, i) => {
+    const tx = px + spacing * (i+1);
+    const ty = py + 190;
+    const bw = 96, bh = 88;
+    const bx = tx - bw/2, by = ty - 8;
+
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14); ctx.fill();
+    ctx.strokeStyle = '#ddd'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.font = '38px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(tool.emoji, tx, ty + 26);
+
+    ctx.font = 'bold 13px Arial';
+    ctx.fillStyle = '#333';
+    ctx.fillText(tool.label, tx, ty + 64);
+
+    toolBtns.push({ x: bx, y: by, w: bw, h: bh, name: tool.name });
+  });
+}
+
+function drawClearing(obs, t) {
+  ctx.fillStyle = obs.color + '44';
+  ctx.fillRect(0, 0, W, H);
+  const scale = 1 + t * 0.6;
+  const y = HORIZON + (CAR_Y - HORIZON) * (1 - t * 0.9);
+  ctx.font = `${80 * scale}px serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.globalAlpha = 1 - t * 0.8;
+  ctx.fillText(obs.emoji, W/2, y);
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = obs.color + 'dd';
+  const tw = 320, th = 52;
+  ctx.beginPath(); ctx.roundRect((W-tw)/2, H/2 + 40, tw, th, 12); ctx.fill();
+  ctx.font = 'bold 15px Arial';
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(obs.clear, W/2, H/2 + 66);
+}
+
+function drawMenu() {
+  drawSky();
+  drawRoad();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.font = '72px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🚗', W/2, H*0.18);
+
+  ctx.fillStyle = '#ffe14d';
+  ctx.font = 'bold 34px Arial';
+  ctx.fillText('ObstacleDrive!', W/2, H*0.31);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = '17px Arial';
+  ctx.fillText('Drive to the flag!', W/2, H*0.40);
+  ctx.fillText('Pick the right tool to clear each obstacle.', W/2, H*0.46);
+
+  const hints = [
+    ['🍎', 'Apple — lure animals off the road'],
+    ['⛏️', 'Shovel — dig under boulders'],
+    ['🪵', 'Planks — build a raft over water'],
+  ];
+  hints.forEach(([emoji, text], i) => {
+    const hy = H*0.56 + i * 38;
+    ctx.font = '22px serif';
+    ctx.fillText(emoji, W/2 - 115, hy);
+    ctx.font = '15px Arial';
+    ctx.fillStyle = '#ddd';
+    ctx.fillText(text, W/2 + 20, hy);
+    ctx.fillStyle = '#fff';
+  });
+
+  ctx.fillStyle = '#2ecc71';
+  ctx.beginPath(); ctx.roundRect(W/2 - 100, H*0.80, 200, 56, 28); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 26px Arial';
+  ctx.fillText('PLAY! 🚦', W/2, H*0.80 + 28);
+}
+
+function drawWin() {
+  ctx.fillStyle = 'rgba(0,0,0,0.62)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.font = '80px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🏁', W/2, H*0.22);
+  ctx.fillStyle = '#ffe14d';
+  ctx.font = 'bold 38px Arial';
+  ctx.fillText('YOU WIN!', W/2, H*0.38);
+  ctx.fillStyle = '#fff';
+  ctx.font = '20px Arial';
+  ctx.fillText('Amazing driving skills!', W/2, H*0.47);
+  const stars = winStars >= 3 ? 3 : winStars >= 1 ? 2 : 1;
+  ctx.font = '48px serif';
+  const starEmojis = '⭐'.repeat(stars) + '🌑'.repeat(3 - stars);
+  ctx.fillText(starEmojis, W/2, H*0.57);
+  ctx.font = '16px Arial';
+  ctx.fillStyle = '#aaa';
+  const msg = wrongCount === 0 ? 'Perfect! No wrong tools! 🎉' : `You used ${wrongCount} wrong tool${wrongCount>1?'s':''}. Try for a perfect run!`;
+  ctx.fillText(msg, W/2, H*0.66);
+  ctx.fillStyle = '#3498db';
+  ctx.beginPath(); ctx.roundRect(W/2 - 110, H*0.74, 220, 54, 27); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText('Play Again 🔄', W/2, H*0.74 + 27);
+}
+
+function drawGameOver() {
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.font = '80px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('😢', W/2, H*0.22);
+  ctx.fillStyle = '#e74c3c';
+  ctx.font = 'bold 38px Arial';
+  ctx.fillText('GAME OVER', W/2, H*0.38);
+  ctx.fillStyle = '#fff';
+  ctx.font = '20px Arial';
+  ctx.fillText('You ran out of hearts!', W/2, H*0.47);
+  ctx.font = '16px Arial';
+  ctx.fillStyle = '#bbb';
+  ctx.fillText('Pick the right tool next time!', W/2, H*0.55);
+  ctx.fillStyle = '#e74c3c';
+  ctx.beginPath(); ctx.roundRect(W/2 - 110, H*0.65, 220, 54, 27); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText('Try Again 🔄', W/2, H*0.65 + 27);
+}
+
+let shakeX = 0;
+function update() {
+  if (state === S.DRIVING) {
+    roadOff += 4;
+    dist += 0.6;
+    if (queue.length > 0 && dist >= queue[0].dist) {
+      cur = queue.shift();
+      state = S.APPROACH;
+      approachT = 0;
+    }
+    if (dist >= MAX_DIST) {
+      winStars = wrongCount === 0 ? 3 : wrongCount <= 2 ? 2 : 1;
+      state = S.WIN;
+    }
+    if (toastT > 0) toastT--;
+  } else if (state === S.APPROACH) {
+    roadOff += 4;
+    approachT += 0.015;
+    if (approachT >= 1) { state = S.TOOLBOX; }
+  } else if (state === S.CLEARING) {
+    clearT += 0.025;
+    if (clearT >= 1) { clearObs = null; state = S.DRIVING; }
+  }
+  if (shakeT > 0) { shakeT--; shakeX = shakeT > 0 ? (Math.random() - 0.5) * 10 : 0; }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  if (state === S.MENU) { drawMenu(); return; }
+  drawSky();
+  drawRoad();
+  if (dist < MAX_DIST - 40) drawFlag();
+  if (state === S.APPROACH) drawObstacle(cur.obs, approachT);
+  else if (state === S.TOOLBOX) drawObstacle(cur.obs, 1);
+  drawCar(shakeX);
+  drawHUD();
+  drawToast();
+  if (state === S.TOOLBOX) drawToolbox(cur.obs);
+  else if (state === S.CLEARING) drawClearing(clearObs, clearT);
+  if (state === S.WIN) drawWin();
+  if (state === S.GAMEOVER) drawGameOver();
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+function handleClick(mx, my) {
+  if (state === S.MENU) {
+    if (mx > W/2-100 && mx < W/2+100 && my > H*0.80 && my < H*0.80+56) init();
+    return;
+  }
+  if (state === S.WIN || state === S.GAMEOVER) { state = S.MENU; return; }
+  if (state === S.TOOLBOX && cur) {
+    toolBtns.forEach(btn => {
+      if (mx >= btn.x && mx <= btn.x+btn.w && my >= btn.y && my <= btn.y+btn.h) {
+        if (btn.name === cur.obs.tool) {
+          clearObs = cur.obs;
+          clearT = 0;
+          cur = null;
+          state = S.CLEARING;
+        } else {
+          wrongCount++;
+          hearts--;
+          toast = cur.obs.hint;
+          toastColor = '#c0392b';
+          toastT = 90;
+          shakeT = 20;
+          if (hearts <= 0) { state = S.GAMEOVER; cur = null; }
+        }
+      }
+    });
+  }
+}
+
+canvas.addEventListener('click', e => {
+  const r = canvas.getBoundingClientRect();
+  const sx = W / r.width, sy = H / r.height;
+  handleClick((e.clientX - r.left) * sx, (e.clientY - r.top) * sy);
+});
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  const sx = W / r.width, sy = H / r.height;
+  const t = e.touches[0];
+  handleClick((t.clientX - r.left) * sx, (t.clientY - r.top) * sy);
+}, { passive: false });
+
+state = S.MENU;
+loop();
+</script>
+</body>
+</html>

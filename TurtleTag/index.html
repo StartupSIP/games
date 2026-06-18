@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Turtle Tag 🐢</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Marker Felt", sans-serif;
+    background: #bfe9ff;
+    touch-action: none;
+    user-select: none;
+  }
+  #game { display: block; width: 100vw; height: 100vh; }
+
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    background: rgba(0, 60, 90, 0.5);
+    color: #fff;
+    z-index: 10;
+    padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: linear-gradient(#ffffff, #eaf7ff);
+    color: #134e63;
+    border-radius: 28px;
+    padding: 34px 40px;
+    box-shadow: 0 14px 0 rgba(0,0,0,0.18);
+    max-width: 460px;
+  }
+  h1 { font-size: clamp(34px, 9vw, 64px); color: #1f9e57; text-shadow: 2px 2px 0 #c8f0d8; }
+  h2 { font-size: clamp(26px, 7vw, 44px); color: #1f7fae; margin-bottom: 8px; }
+  p  { font-size: clamp(16px, 4.5vw, 22px); margin: 12px 0; line-height: 1.4; }
+  .big-emoji { font-size: clamp(50px, 16vw, 100px); margin: 6px; }
+  button {
+    font-family: inherit;
+    font-size: clamp(20px, 6vw, 30px);
+    font-weight: bold;
+    color: #fff;
+    background: linear-gradient(#ffd24d, #ff9d2e);
+    border: none;
+    border-radius: 999px;
+    padding: 16px 40px;
+    margin-top: 16px;
+    cursor: pointer;
+    box-shadow: 0 7px 0 #d9791b;
+    transition: transform .05s, box-shadow .05s;
+  }
+  button:active { transform: translateY(5px); box-shadow: 0 2px 0 #d9791b; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 18px;
+    font-size: clamp(18px, 5vw, 26px);
+    font-weight: bold;
+    color: #07303f;
+    text-shadow: 1px 1px 0 #ffffffcc;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .pill {
+    background: #ffffffd0;
+    border-radius: 999px;
+    padding: 6px 16px;
+    box-shadow: 0 4px 0 #0000001a;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="pill">⭐ Level <span id="levelNum">1</span></div>
+  <div class="pill" id="placePill"></div>
+  <div class="pill">🐢 Flip <span id="leftNum">1</span> left!</div>
+</div>
+
+<!-- Start screen -->
+<div id="startScreen" class="overlay">
+  <div class="card">
+    <div class="big-emoji">🐢</div>
+    <h1>Turtle Tag</h1>
+    <p>Be the speedy turtle and <b>tag every other turtle</b> to flip them on their backs!</p>
+    <p>Use the <b>arrow keys</b> or just <b>touch &amp; drag</b> your turtle around.</p>
+    <button id="startBtn">Play! ▶</button>
+  </div>
+</div>
+
+<!-- Level complete screen -->
+<div id="winScreen" class="overlay hidden">
+  <div class="card">
+    <div class="big-emoji">🎉</div>
+    <h2 id="winTitle">You tagged them all!</h2>
+    <p id="winSub">Get ready for more turtles…</p>
+    <button id="nextBtn">Next Level ▶</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (bgCache) buildBackground(bgCache.level); // rebuild scenery for new size
+}
+window.addEventListener('resize', resize);
+
+// ---------- Sound (gentle WebAudio beeps) ----------
+let AC;
+function beep(freq, dur, type, vol) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator();
+    const g = AC.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.value = vol || 0.15;
+    o.connect(g); g.connect(AC.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+    o.stop(AC.currentTime + dur);
+  } catch (e) {}
+}
+function tagSound() { beep(520, 0.12, 'triangle', 0.2); setTimeout(() => beep(300, 0.16, 'square', 0.15), 80); }
+function winSound() {
+  [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.22, 'triangle', 0.22), i * 130));
+}
+
+// ---------- Color helpers ----------
+function shade(hex, p) { // p in [-1,1]; positive=lighter, negative=darker
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (p >= 0) { r += (255 - r) * p; g += (255 - g) * p; b += (255 - b) * p; }
+  else { r *= (1 + p); g *= (1 + p); b *= (1 + p); }
+  return 'rgb(' + (r|0) + ',' + (g|0) + ',' + (b|0) + ')';
+}
+function poly(pts, fill) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+// seeded RNG for stable per-level scenery
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- Turtle palettes ----------
+const OPP_COLORS = [
+  '#ff8fb1', '#ffd24d', '#9b7bff', '#ff9d5c', '#5cc8ff', '#7ed957',
+  '#ff6b6b', '#b06bff', '#ff5ca8', '#4dd0c0', '#f5a623', '#69a1ff',
+];
+
+// ---------- Level themes (low-poly scenery) ----------
+// fx = ambient motion, land = signature landmark drawn into the scene
+const THEMES = [
+  { name: 'Meadow',       sky: ['#afe4ff', '#e7f8ff'], hills: ['#7ed36a', '#5cbf57', '#3f9e49'], orb: '#fff3a8', fx: 'clouds',  land: 'pines'  },
+  { name: 'Beach',        sky: ['#8fd6ff', '#dff4ff'], hills: ['#f2dfa6', '#ecd089', '#5cc8e8'], orb: '#fff0b0', fx: 'clouds',  land: 'palm'   },
+  { name: 'Sunset',       sky: ['#ff9a6b', '#ffd9a0'], hills: ['#a6628f', '#7d4b78', '#553257'], orb: '#fff1c4', fx: 'clouds',  land: 'birds'  },
+  { name: 'Pond',         sky: ['#9ce6df', '#e2fbf6'], hills: ['#7fd3a0', '#54bd96', '#3aa3c0'], orb: '#ffffff', fx: 'bubbles', land: 'lily'   },
+  { name: 'Desert',       sky: ['#ffd9a0', '#fff0d6'], hills: ['#e8b46e', '#d99a52', '#c07f3e'], orb: '#fff4cf', fx: 'desert',  land: 'cactus' },
+  { name: 'Snow',         sky: ['#cfe9ff', '#f4fbff'], hills: ['#e8f3ff', '#cfe4f5', '#aecbe6'], orb: '#ffffff', fx: 'snow',    land: 'igloo'  },
+  { name: 'Jungle',       sky: ['#bfe89a', '#e7f7cf'], hills: ['#3f8f4a', '#2f7a3e', '#1f5c30'], orb: '#fbffc4', fx: 'clouds',  land: 'jungle' },
+  { name: 'Night',        sky: ['#243a78', '#3b5aa8'], hills: ['#5a4f9e', '#42397d', '#2b265a'], orb: '#fff8d6', fx: 'night',   land: 'moon'   },
+  { name: 'Sports Field', sky: ['#bfe7ff', '#e7f6ff'], hills: ['#6cc24a', '#57b13f', '#4a9e38'], orb: '#fff3a8', fx: 'clouds',  land: 'field'  },
+];
+
+// ---------- Game state ----------
+let state = 'start';   // start | play | win
+let level = 1;
+let player, opponents = [], confetti = [];
+let bgCache = null;
+
+function makeTurtle(x, y, r, shell) {
+  return { x, y, r, shell, vx: 0, vy: 0, wob: Math.random() * 6.28, dir: Math.random() * 6.28, tagged: false, flip: 0 };
+}
+
+function buildBackground(lvl) {
+  const theme = THEMES[(lvl - 1) % THEMES.length];
+  const rnd = mulberry32(lvl * 9173 + 7);
+  const horizon = H * 0.42;
+  const EXT = W * 0.2 + 60;           // oversize so parallax never reveals an edge
+  const PAR = [0.02, 0.05, 0.09];     // back→front parallax strength
+  const layers = [];
+  // 3 layered low-poly hill ranges, back to front
+  for (let L = 0; L < theme.hills.length; L++) {
+    const baseY = horizon + (H - horizon) * (L / theme.hills.length) * 0.7;
+    const amp = (H - horizon) * (0.10 + 0.05 * L);
+    const step = (W + 2 * EXT) / (6 + L * 3);
+    const pts = [];
+    let x = -EXT;
+    pts.push([x, baseY + (rnd() - 0.5) * amp]);
+    while (x < W + EXT) {
+      x += step;
+      pts.push([x, baseY + (rnd() - 0.5) * amp]);
+    }
+    pts.push([W + EXT, H + 50], [-EXT, H + 50]);
+    layers.push({ color: theme.hills[L], pts, par: PAR[L] || 0.09 });
+  }
+  // drifting clouds for every daytime theme
+  const clouds = [];
+  if (theme.fx !== 'night') {
+    for (let i = 0; i < 3; i++) clouds.push({ x: rnd() * W, y: horizon * (0.12 + rnd() * 0.5), s: 0.7 + rnd() * 0.8, spd: (8 + rnd() * 14) * (rnd() < 0.5 ? -1 : 1) });
+  }
+  // twinkling stars + fireflies for night
+  const stars = [], fireflies = [];
+  if (theme.fx === 'night') {
+    for (let i = 0; i < 46; i++) stars.push({ x: rnd() * W, y: rnd() * horizon, r: rnd() * 1.6 + 0.5, ph: rnd() * 6.28 });
+    for (let i = 0; i < 10; i++) fireflies.push({ cx: rnd() * W, cy: horizon + rnd() * (H - horizon), ax: 20 + rnd() * 40, ay: 12 + rnd() * 24, sp: 0.6 + rnd() * 0.8, ph: rnd() * 6.28 });
+  }
+  // ambient weather particles
+  const parts = [];
+  if (theme.fx === 'snow')    for (let i = 0; i < 42; i++) parts.push({ x: rnd() * W, y: rnd() * H, r: rnd() * 2.4 + 1.4, vx: (rnd() - 0.5) * 18, vy: 24 + rnd() * 34, ph: rnd() * 6.28 });
+  if (theme.fx === 'bubbles') for (let i = 0; i < 22; i++) parts.push({ x: rnd() * W, y: horizon + rnd() * (H - horizon), r: rnd() * 4 + 2, vy: -(16 + rnd() * 28), ph: rnd() * 6.28 });
+  if (theme.fx === 'desert')  for (let i = 0; i < 16; i++) parts.push({ x: rnd() * W, y: horizon + rnd() * (H - horizon) * 0.7, r: rnd() * 3 + 2, vy: -(10 + rnd() * 16), ph: rnd() * 6.28 });
+
+  const orb = { x: W * (0.12 + rnd() * 0.7), y: horizon * (0.25 + rnd() * 0.4), r: Math.min(W, H) * 0.07, color: theme.orb };
+  const shoot = { t: 2 + rnd() * 4, x: 0, y: 0, life: 0 };
+  bgCache = { level: lvl, theme, layers, clouds, stars, fireflies, parts, orb, horizon, shoot, t: 0 };
+}
+
+// advance cheap per-frame background animation (parallax is applied at draw time)
+function updateBG(dt) {
+  const b = bgCache;
+  b.t += dt;
+  for (const c of b.clouds) {
+    c.x += c.spd * dt;
+    if (c.x > W + 140) c.x = -140;
+    if (c.x < -140) c.x = W + 140;
+  }
+  for (const p of b.parts) {
+    p.y += p.vy * dt;
+    if (p.vx) p.x += p.vx * dt;
+    if (b.theme.fx === 'snow' && p.y > H + 6) { p.y = -6; p.x = Math.random() * W; }
+    if ((b.theme.fx === 'bubbles' || b.theme.fx === 'desert') && p.y < b.horizon - 6) { p.y = H + 6; p.x = Math.random() * W; }
+  }
+  if (b.theme.fx === 'night') {
+    const s = b.shoot;
+    if (s.life > 0) s.life -= dt;
+    else { s.t -= dt; if (s.t <= 0) { s.t = 5 + Math.random() * 6; s.life = 0.7; s.x = W * (0.2 + Math.random() * 0.6); s.y = b.horizon * Math.random() * 0.6; } }
+  }
+}
+
+function startLevel(n) {
+  level = n;
+  buildBackground(n);
+  const r = Math.max(24, Math.min(W, H) * 0.045);
+  player = makeTurtle(W / 2, H * 0.78, r * 1.05, '#1fae5a');
+  player.isPlayer = true;
+  opponents = [];
+  for (let i = 0; i < n; i++) {
+    let x, y, ok, tries = 0;
+    do {
+      x = 60 + Math.random() * (W - 120);
+      y = (bgCache.horizon + 30) + Math.random() * (H - bgCache.horizon - 90);
+      ok = Math.hypot(x - player.x, y - player.y) > r * 5;
+      tries++;
+    } while (!ok && tries < 50);
+    opponents.push(makeTurtle(x, y, r, OPP_COLORS[i % OPP_COLORS.length]));
+  }
+  state = 'play';
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('levelNum').textContent = n;
+  document.getElementById('placePill').textContent = '📍 ' + bgCache.theme.name;
+  updateLeft();
+}
+function updateLeft() {
+  document.getElementById('leftNum').textContent = opponents.filter(o => !o.tagged).length;
+}
+
+// ---------- Input ----------
+const keys = {};
+addEventListener('keydown', e => {
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+let touch = null;
+function setTouch(e) {
+  const t = e.touches ? e.touches[0] : e;
+  const rect = canvas.getBoundingClientRect();
+  touch = { x: t.clientX - rect.left, y: t.clientY - rect.top };
+}
+canvas.addEventListener('touchstart', e => { e.preventDefault(); setTouch(e); }, { passive: false });
+canvas.addEventListener('touchmove', e => { e.preventDefault(); setTouch(e); }, { passive: false });
+canvas.addEventListener('touchend', e => { e.preventDefault(); touch = null; }, { passive: false });
+canvas.addEventListener('mousedown', e => { if (state === 'play') setTouch(e); });
+canvas.addEventListener('mousemove', e => { if (touch && state === 'play') setTouch(e); });
+addEventListener('mouseup', () => { touch = null; });
+
+// ---------- Update ----------
+function update(dt) {
+  if (state !== 'play' && state !== 'win') return;
+  if (bgCache) updateBG(dt);
+
+  const speed = Math.max(W, H) * 0.55; // player speed (px/s)
+
+  if (state === 'play') {
+    let dx = 0, dy = 0;
+    if (keys['arrowleft'] || keys['a']) dx -= 1;
+    if (keys['arrowright'] || keys['d']) dx += 1;
+    if (keys['arrowup'] || keys['w']) dy -= 1;
+    if (keys['arrowdown'] || keys['s']) dy += 1;
+    if (touch) {
+      const tx = touch.x - player.x, ty = touch.y - player.y, d = Math.hypot(tx, ty);
+      if (d > 6) { dx = tx / d; dy = ty / d; }
+    }
+    const mag = Math.hypot(dx, dy);
+    if (mag > 0) {
+      dx /= mag; dy /= mag;
+      player.x += dx * speed * dt;
+      player.y += dy * speed * dt;
+      player.dir = Math.atan2(dy, dx);
+      player.wob += dt * 14;
+    }
+    player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+    player.y = Math.max(player.r + (bgCache.horizon * 0.0) + 56, Math.min(H - player.r, player.y));
+
+    // opponents get a little faster each level, but always slower than the player
+    const oSpeed = Math.min(speed * 0.75, Math.max(W, H) * 0.16 * (1 + (level - 1) * 0.08));
+    for (const o of opponents) {
+      if (o.tagged) continue;
+      const fx = o.x - player.x, fy = o.y - player.y, fd = Math.hypot(fx, fy);
+      if (fd < o.r * 4.2 && fd > 0.1) o.dir = Math.atan2(fy, fx) + (Math.random() - 0.5) * 0.6;
+      else if (Math.random() < dt * 1.2) o.dir += (Math.random() - 0.5) * 1.4;
+      o.x += Math.cos(o.dir) * oSpeed * dt;
+      o.y += Math.sin(o.dir) * oSpeed * dt;
+      const topY = bgCache.horizon * 0.0 + 56;
+      if (o.x < o.r) { o.x = o.r; o.dir = Math.PI - o.dir; }
+      if (o.x > W - o.r) { o.x = W - o.r; o.dir = Math.PI - o.dir; }
+      if (o.y < o.r + topY) { o.y = o.r + topY; o.dir = -o.dir; }
+      if (o.y > H - o.r) { o.y = H - o.r; o.dir = -o.dir; }
+      o.wob += dt * 8;
+      if (Math.hypot(o.x - player.x, o.y - player.y) < o.r + player.r * 0.7) {
+        o.tagged = true;
+        tagSound();
+        burst(o.x, o.y, o.shell);
+        updateLeft();
+      }
+    }
+  }
+
+  // animate flip-over for tagged turtles
+  for (const o of opponents) if (o.tagged && o.flip < 1) o.flip = Math.min(1, o.flip + dt * 3);
+
+  // confetti
+  for (const c of confetti) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 700 * dt; c.life -= dt; c.rot += c.vr * dt; }
+  confetti = confetti.filter(c => c.life > 0);
+
+  if (state === 'play' && opponents.length && opponents.every(o => o.tagged)) {
+    state = 'win';
+    winSound();
+    for (let i = 0; i < 90; i++) burst(W / 2, H * 0.4, OPP_COLORS[i % OPP_COLORS.length], true);
+    setTimeout(showWin, 800);
+  }
+}
+
+function burst(x, y, color, big) {
+  const n = big ? 7 : 14;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, s = (big ? 260 : 170) * (0.4 + Math.random());
+    confetti.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120,
+      life: 0.9 + Math.random(), rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 12,
+      size: 6 + Math.random() * 8, color });
+  }
+}
+
+// ---------- Draw: background ----------
+function drawBackground() {
+  if (!bgCache) { ctx.fillStyle = '#bfe9ff'; ctx.fillRect(0, 0, W, H); return; }
+  const b = bgCache, theme = b.theme, orb = b.orb;
+  const px = player ? (player.x - W / 2) : 0;
+  const py = player ? (player.y - H / 2) : 0;
+
+  // sky
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+  g.addColorStop(0, theme.sky[0]); g.addColorStop(1, theme.sky[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // twinkling stars + shooting star (night)
+  if (theme.fx === 'night') {
+    ctx.fillStyle = '#fffbe6';
+    for (const s of b.stars) {
+      ctx.globalAlpha = 0.45 + 0.5 * Math.abs(Math.sin(b.t * 1.5 + s.ph));
+      ctx.beginPath(); ctx.arc(s.x - px * 0.02, s.y, s.r, 0, 6.28); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (b.shoot.life > 0) {
+      const k = b.shoot.life / 0.7;
+      ctx.strokeStyle = 'rgba(255,255,255,' + k.toFixed(2) + ')'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(b.shoot.x, b.shoot.y); ctx.lineTo(b.shoot.x + (1 - k) * 70 + 18, b.shoot.y + (1 - k) * 34 + 9); ctx.stroke();
+    }
+  }
+
+  // sun / moon orb (slight parallax)
+  ctx.save();
+  ctx.translate(-px * 0.03, -py * 0.02);
+  ctx.globalAlpha = 0.92; ctx.fillStyle = orb.color;
+  ctx.beginPath(); ctx.arc(orb.x, orb.y, orb.r, 0, 6.28); ctx.fill();
+  if (theme.fx === 'night') {  // moon craters
+    ctx.fillStyle = shade(orb.color, -0.1);
+    for (const c of [[0.3, -0.2, 0.26], [-0.28, 0.22, 0.2], [0.12, 0.34, 0.15]]) {
+      ctx.beginPath(); ctx.arc(orb.x + c[0] * orb.r, orb.y + c[1] * orb.r, c[2] * orb.r, 0, 6.28); ctx.fill();
+    }
+  }
+  ctx.restore(); ctx.globalAlpha = 1;
+
+  // clouds (behind hills, gentle parallax)
+  for (const c of b.clouds) drawCloud(c.x - px * 0.03, c.y, orb.r * 0.95 * c.s);
+
+  // hill ranges with parallax: each layer a smooth vertical gradient (light top → darker base)
+  for (const layer of b.layers) {
+    ctx.save();
+    ctx.translate(-px * layer.par, -py * layer.par * 0.4);
+    let top = H;
+    for (const pt of layer.pts) if (pt[1] < top) top = pt[1];
+    const g2 = ctx.createLinearGradient(0, top, 0, H);
+    g2.addColorStop(0, shade(layer.color, 0.12));
+    g2.addColorStop(1, shade(layer.color, -0.18));
+    poly(layer.pts, g2);
+    ctx.restore();
+  }
+
+  // signature landmark (foreground parallax)
+  ctx.save();
+  ctx.translate(-px * 0.09, -py * 0.045);
+  drawLandmark(theme, b);
+  ctx.restore();
+
+  // ambient weather + fireflies (in front of scenery, behind turtles)
+  drawWeather(theme, b);
+}
+
+function drawCloud(x, y, s) {
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  const p = [[-1.4, 0.2], [-1, -0.4], [-0.3, -0.7], [0.4, -0.6], [1.1, -0.3], [1.5, 0.2], [1.1, 0.5], [-1, 0.5]];
+  ctx.beginPath();
+  p.forEach((q, i) => { const X = x + q[0] * s, Y = y + q[1] * s; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+  ctx.closePath(); ctx.fill();
+}
+
+function drawWeather(theme, b) {
+  if (theme.fx === 'snow') {
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    for (const p of b.parts) { ctx.beginPath(); ctx.arc(p.x + Math.sin(b.t * 1.4 + p.ph) * 6, p.y, p.r, 0, 6.28); ctx.fill(); }
+  } else if (theme.fx === 'bubbles') {
+    for (const p of b.parts) {
+      const x = p.x + Math.sin(b.t * 1.6 + p.ph) * 7;
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, p.y, p.r, 0, 6.28); ctx.fill(); ctx.stroke();
+    }
+  } else if (theme.fx === 'desert') {
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    for (const p of b.parts) { ctx.beginPath(); ctx.arc(p.x + Math.sin(b.t * 1.2 + p.ph) * 5, p.y, p.r, 0, 6.28); ctx.fill(); }
+  }
+  if (theme.fx === 'night') {
+    for (const f of b.fireflies) {
+      const fx = f.cx + Math.cos(b.t * f.sp + f.ph) * f.ax;
+      const fy = f.cy + Math.sin(b.t * f.sp * 1.3 + f.ph) * f.ay;
+      const a = 0.4 + 0.5 * Math.abs(Math.sin(b.t * 3 + f.ph));
+      ctx.fillStyle = 'rgba(255,236,130,' + (a * 0.3).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(fx, fy, 5, 0, 6.28); ctx.fill();
+      ctx.fillStyle = 'rgba(255,246,170,' + a.toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(fx, fy, 1.8, 0, 6.28); ctx.fill();
+    }
+  }
+}
+
+// ---------- Low-poly landmark props ----------
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath(); ctx.fill();
+}
+function pine(x, baseY, h, c) {
+  const w = h * 0.55;
+  ctx.fillStyle = '#6b4a2a'; ctx.fillRect(x - h * 0.05, baseY - h * 0.16, h * 0.1, h * 0.18);
+  poly([[x - w * 0.5, baseY - h * 0.12], [x, baseY - h * 0.55], [x + w * 0.5, baseY - h * 0.12]], c);
+  poly([[x - w * 0.42, baseY - h * 0.38], [x, baseY - h * 0.8], [x + w * 0.42, baseY - h * 0.38]], shade(c, 0.06));
+  poly([[x - w * 0.32, baseY - h * 0.62], [x, baseY - h], [x + w * 0.32, baseY - h * 0.62]], shade(c, 0.12));
+}
+function drawLandmark(theme, b) {
+  const U = Math.min(W, H), gy = b.horizon;
+  switch (theme.land) {
+    case 'pines':
+      pine(W * 0.12, gy + U * 0.05, U * 0.22, '#2f7a3e');
+      pine(W * 0.86, gy + U * 0.02, U * 0.28, '#357f3f');
+      pine(W * 0.70, gy - U * 0.01, U * 0.15, '#3f8f4a');
+      break;
+    case 'palm': {
+      const x = W * 0.84, baseY = gy + U * 0.07, h = U * 0.34;
+      ctx.fillStyle = '#9c6b3f';
+      ctx.beginPath();
+      ctx.moveTo(x - h * 0.05, baseY);
+      ctx.quadraticCurveTo(x + h * 0.06, baseY - h * 0.5, x - h * 0.02, baseY - h);
+      ctx.lineTo(x + h * 0.07, baseY - h);
+      ctx.quadraticCurveTo(x + h * 0.16, baseY - h * 0.5, x + h * 0.09, baseY);
+      ctx.closePath(); ctx.fill();
+      const tx = x + h * 0.03, ty = baseY - h;
+      for (const d of [[-1, -0.15], [1, -0.15], [-0.72, -0.7], [0.72, -0.7], [0, -1.05]])
+        poly([[tx, ty], [tx + d[0] * h * 0.62, ty + d[1] * h * 0.42 - h * 0.04], [tx + d[0] * h * 0.5, ty + d[1] * h * 0.42 + h * 0.1]], d[1] < -0.5 ? '#4fae4a' : '#3f9e49');
+      ctx.fillStyle = '#5b3a1f';
+      ctx.beginPath(); ctx.arc(tx - 4, ty + 5, 4, 0, 6.28); ctx.fill();
+      ctx.beginPath(); ctx.arc(tx + 5, ty + 6, 4, 0, 6.28); ctx.fill();
+      break;
+    }
+    case 'birds':
+      ctx.strokeStyle = 'rgba(70,45,70,0.55)'; ctx.lineWidth = Math.max(2, U * 0.006); ctx.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const bx = W * (0.18 + i * 0.14) + Math.sin(b.t * 0.5 + i) * 10;
+        const by = gy * (0.32 + (i % 2) * 0.14) + Math.sin(b.t + i) * 4;
+        const w = U * 0.03;
+        ctx.beginPath();
+        ctx.moveTo(bx - w, by);
+        ctx.quadraticCurveTo(bx, by - w * 0.6, bx, by - w * 0.08);
+        ctx.quadraticCurveTo(bx, by - w * 0.6, bx + w, by);
+        ctx.stroke();
+      }
+      break;
+    case 'lily': {
+      const pads = [[W * 0.2, H * 0.8, U * 0.07], [W * 0.62, H * 0.66, U * 0.05], [W * 0.82, H * 0.85, U * 0.08]];
+      for (const p of pads) { ctx.fillStyle = '#3f9e49'; ctx.beginPath(); ctx.ellipse(p[0], p[1], p[2], p[2] * 0.72, 0, 0.55, 6.1); ctx.fill(); }
+      const fx = W * 0.2, fy = H * 0.8;
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; poly([[fx, fy], [fx + Math.cos(a) * U * 0.03, fy + Math.sin(a) * U * 0.03], [fx + Math.cos(a + 0.5) * U * 0.03, fy + Math.sin(a + 0.5) * U * 0.03]], '#ff9ec2'); }
+      ctx.fillStyle = '#ffd24d'; ctx.beginPath(); ctx.arc(fx, fy, U * 0.014, 0, 6.28); ctx.fill();
+      break;
+    }
+    case 'cactus': {
+      poly([[W * 0.68, gy + U * 0.05], [W * 0.81, gy - U * 0.17], [W * 0.94, gy + U * 0.05]], '#caa05a');
+      poly([[W * 0.81, gy - U * 0.17], [W * 0.94, gy + U * 0.05], [W * 0.86, gy + U * 0.05]], '#b58643');
+      const cx = W * 0.16, baseY = gy + U * 0.08, h = U * 0.2, tw = h * 0.26;
+      ctx.fillStyle = '#4a9e4f';
+      rr(cx - tw / 2, baseY - h, tw, h, tw / 2);
+      rr(cx - tw * 1.5, baseY - h * 0.5, tw * 0.55, h * 0.42, tw * 0.27);
+      rr(cx - tw * 1.5, baseY - h * 0.5, tw * 1.3, tw * 0.55, tw * 0.27);
+      rr(cx + tw * 0.95, baseY - h * 0.7, tw * 0.55, h * 0.5, tw * 0.27);
+      rr(cx + tw * 0.2, baseY - h * 0.7, tw * 1.3, tw * 0.55, tw * 0.27);
+      break;
+    }
+    case 'igloo': {
+      const x = W * 0.82, R = U * 0.13;
+      ctx.fillStyle = '#eef6ff';
+      ctx.beginPath(); ctx.arc(x, gy + U * 0.03, R, Math.PI, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#cdddee'; ctx.lineWidth = Math.max(1, U * 0.004);
+      ctx.beginPath(); ctx.arc(x, gy + U * 0.03, R * 0.66, Math.PI, 0); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, gy + U * 0.03, R * 0.33, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = '#d6e6f4';
+      ctx.beginPath(); ctx.arc(x - R * 0.25, gy + U * 0.03, R * 0.34, Math.PI, 0); ctx.closePath(); ctx.fill();
+      pine(W * 0.16, gy + U * 0.05, U * 0.17, '#bcd6e8');
+      break;
+    }
+    case 'jungle': {
+      const leaf = (x, y, s, rot, c) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = c;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(s * 0.5, -s * 0.42, s, 0); ctx.quadraticCurveTo(s * 0.5, s * 0.42, 0, 0); ctx.fill();
+        ctx.strokeStyle = shade(c, -0.22); ctx.lineWidth = Math.max(1, s * 0.03);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(s, 0); ctx.stroke(); ctx.restore();
+      };
+      leaf(-U * 0.04, H, U * 0.52, -0.5, '#2f7a3e'); leaf(-U * 0.02, H, U * 0.4, -0.95, '#3f8f4a');
+      leaf(W + U * 0.04, H, U * 0.52, Math.PI + 0.5, '#2f7a3e'); leaf(W + U * 0.02, H, U * 0.4, Math.PI + 0.95, '#357f3f');
+      break;
+    }
+    case 'moon':
+      pine(W * 0.15, gy + U * 0.04, U * 0.2, '#2b265a');
+      pine(W * 0.8, gy + U * 0.02, U * 0.26, '#241f4e');
+      pine(W * 0.6, gy, U * 0.13, '#2b265a');
+      break;
+    case 'field': {
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let i = 0; i < 5; i += 2) ctx.fillRect(W * (i / 5), gy, W / 5, H - gy);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = Math.max(3, U * 0.012); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.08, H * 0.96); ctx.lineTo(W * 0.3, gy + U * 0.02); ctx.lineTo(W * 0.7, gy + U * 0.02); ctx.lineTo(W * 0.92, H * 0.96);
+      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(W * 0.2, H * 0.52); ctx.lineTo(W * 0.8, H * 0.52); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(W * 0.5, H * 0.52, U * 0.12, U * 0.05, 0, 0, 6.28); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(W * 0.43, gy + U * 0.02); ctx.lineTo(W * 0.43, gy - U * 0.04); ctx.lineTo(W * 0.57, gy - U * 0.04); ctx.lineTo(W * 0.57, gy + U * 0.02);
+      ctx.stroke();
+      const cone = (x, y) => { const s = U * 0.032; poly([[x - s * 0.6, y], [x + s * 0.6, y], [x, y - s]], '#ff8a3d'); ctx.fillStyle = '#ff8a3d'; ctx.fillRect(x - s * 0.7, y, s * 1.4, s * 0.18); };
+      cone(W * 0.18, H * 0.64); cone(W * 0.82, H * 0.64);
+      break;
+    }
+  }
+}
+
+// ---------- Draw: geometric minimal turtle (with a little shell pattern) ----------
+function drawTurtle(o) {
+  const r = o.r;
+  const bob = Math.sin(o.wob) * r * 0.06;
+  ctx.save();
+  ctx.translate(o.x, o.y + bob);
+
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.95, r * 0.3, 0, 0, 6.28); ctx.fill();
+
+  const flipped = o.tagged;
+  const base = o.shell;
+  const dark = shade(base, -0.22);
+  const legWob = Math.sin(o.wob) * (flipped ? 0.9 : 0.28);
+
+  // flip animation: scale shell vertically through the roll-over
+  const fp = o.flip; // 0..1
+  const flipScale = flipped ? (1 - 2 * fp) : 1; // shell flattens then shows belly
+
+  // ---- legs (rounded-rect capsules pointing outward) ----
+  ctx.fillStyle = dark;
+  const legPos = [[-0.7, -0.5], [0.7, -0.5], [-0.72, 0.55], [0.72, 0.55]];
+  for (let i = 0; i < 4; i++) {
+    const [lx, ly] = legPos[i];
+    const wig = flipped ? Math.sin(o.wob + i) * 0.5 : (i % 2 ? 1 : -1) * legWob;
+    ctx.save();
+    ctx.translate(lx * r, ly * r);
+    ctx.rotate(Math.atan2(ly, lx) + wig);
+    const w = r * 0.52, h = r * 0.3;
+    rr(-w / 2, -h / 2, w, h, h / 2);
+    ctx.restore();
+  }
+
+  // ---- head (circle), hidden when fully flipped ----
+  if (!flipped || fp < 0.5) {
+    ctx.fillStyle = dark;
+    ctx.beginPath(); ctx.arc(0, -r * 1.04, r * 0.42, 0, 6.28); ctx.fill();
+    ctx.save(); ctx.translate(0, -r * 1.04);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.02, r * 0.12, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.15, -r * 0.02, r * 0.12, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#10303a';
+    ctx.beginPath(); ctx.arc(-r * 0.15, 0, r * 0.055, 0, 6.28); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 0.055, 0, 6.28); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---- shell (solid circle + minimal geometric pattern) ----
+  ctx.save();
+  ctx.scale(1, Math.max(0.04, Math.abs(flipScale)));
+  if (flipped && fp > 0.5) {
+    // belly-up: plain light circle + seam lines
+    ctx.fillStyle = shade(base, 0.45);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = shade(base, 0.12); ctx.lineWidth = r * 0.05; ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.6, i * r * 0.34); ctx.lineTo(r * 0.6, i * r * 0.34); ctx.stroke(); }
+  } else {
+    // round shell with a soft top-left gradient for dimension
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.42, r * 0.08, 0, 0, r * 0.98);
+    g.addColorStop(0, shade(base, 0.34)); g.addColorStop(0.55, base); g.addColorStop(1, shade(base, -0.2));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, 6.28); ctx.fill();
+    // thin rim ring
+    ctx.strokeStyle = shade(base, -0.15); ctx.lineWidth = r * 0.06; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, 6.28); ctx.stroke();
+    // radiating scute lines (classic tortoise-shell pattern)
+    ctx.strokeStyle = shade(base, -0.18); ctx.lineWidth = r * 0.04;
+    const inP = ringPts(r * 0.4, r * 0.4, 6), outP = ringPts(r * 0.74, r * 0.74, 6);
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(inP[i][0], inP[i][1]); ctx.lineTo(outP[i][0], outP[i][1]); ctx.stroke(); }
+    // center hexagon scute
+    const hex = ringPts(r * 0.34, r * 0.34, 6);
+    poly(hex, shade(base, 0.18));
+    ctx.strokeStyle = shade(base, -0.22); ctx.lineWidth = r * 0.045;
+    ctx.beginPath(); hex.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
+    // ring of small dots around the center
+    ctx.fillStyle = shade(base, -0.22);
+    for (const p of ringPts(r * 0.56, r * 0.56, 6)) { ctx.beginPath(); ctx.arc(p[0], p[1], r * 0.07, 0, 6.28); ctx.fill(); }
+  }
+  ctx.restore();
+
+  // dizzy stars when flipped
+  if (flipped && fp > 0.6) {
+    ctx.font = (r * 0.5) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const t = o.wob;
+    for (let i = 0; i < 3; i++) {
+      const a = t + i * 2.1;
+      ctx.fillText('💫', Math.cos(a) * r * 0.6, -r * 1.15 + Math.sin(a) * r * 0.2);
+    }
+  }
+
+  // ---- player crown ----
+  if (o.isPlayer && !flipped) {
+    const cy = -r * 1.62;
+    poly([[-r*0.34, cy+r*0.22],[-r*0.34, cy-r*0.08],[-r*0.12, cy+r*0.1],[0, cy-r*0.2],[r*0.12, cy+r*0.1],[r*0.34, cy-r*0.08],[r*0.34, cy+r*0.22]], '#ffd23d');
+    poly([[-r*0.34, cy+r*0.22],[r*0.34, cy+r*0.22],[r*0.34, cy+r*0.08],[-r*0.34, cy+r*0.08]], '#e8aa12');
+  }
+
+  ctx.restore();
+}
+function ringPts(rx, ry, n) {
+  const pts = [];
+  for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 - 1.57; pts.push([Math.cos(a) * rx, Math.sin(a) * ry]); }
+  return pts;
+}
+
+function drawConfetti() {
+  for (const c of confetti) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, c.life));
+    ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+    ctx.fillStyle = c.color;
+    // low-poly triangle confetti
+    ctx.beginPath(); ctx.moveTo(0, -c.size/2); ctx.lineTo(c.size/2, c.size/2); ctx.lineTo(-c.size/2, c.size/2); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  drawBackground();
+  if (state === 'play' || state === 'win') {
+    // draw flipped turtles first, then active ones, player on top
+    const sorted = [...opponents].sort((a, b) => a.y - b.y);
+    for (const o of sorted) if (o.tagged) drawTurtle(o);
+    for (const o of sorted) if (!o.tagged) drawTurtle(o);
+    if (player) drawTurtle(player);
+    drawConfetti();
+  }
+}
+
+// ---------- Loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ---------- UI wiring ----------
+function showWin() {
+  document.getElementById('winTitle').textContent =
+    ['You flipped them all!', 'Great tagging!', 'Super speedy turtle!', 'Wow, you got them!'][Math.floor(Math.random()*4)];
+  const next = THEMES[level % THEMES.length].name;
+  document.getElementById('winSub').textContent =
+    'Level ' + (level + 1) + ': ' + (level + 1) + ' turtles at the ' + next + '!';
+  document.getElementById('winScreen').classList.remove('hidden');
+}
+document.getElementById('startBtn').addEventListener('click', () => {
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
+  document.getElementById('startScreen').classList.add('hidden');
+  startLevel(1);
+});
+document.getElementById('nextBtn').addEventListener('click', () => {
+  document.getElementById('winScreen').classList.add('hidden');
+  startLevel(level + 1);
+});
+
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

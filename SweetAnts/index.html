@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SweetAnts — find the sugar</title>
+<style>
+  :root { --fg:#fff; --shadow:0 2px 12px rgba(0,0,0,.5); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000;
+    font-family: ui-rounded, "Segoe UI", system-ui, sans-serif; color:var(--fg); }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---- HUD (non-interactive overlay) ---- */
+  #hud { position:absolute; inset:0; pointer-events:none; padding:16px;
+    display:flex; flex-direction:column; justify-content:space-between; }
+  #hud .row { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .panel { background:rgba(20,22,28,.55); backdrop-filter:blur(6px);
+    border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:10px 14px;
+    box-shadow:var(--shadow); }
+  #levelName { font-size:18px; font-weight:700; letter-spacing:.3px; }
+  #levelSub { font-size:12px; opacity:.8; }
+  #lives { font-size:24px; line-height:1; letter-spacing:2px; min-height:26px; }
+  #livesLabel { font-size:11px; opacity:.75; text-align:right; }
+  #timer { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+  #objective { font-size:13px; opacity:.9; }
+  #prox { font-size:15px; font-weight:600; margin-top:2px; }
+  #toast { position:absolute; top:84px; left:50%; transform:translateX(-50%);
+    font-size:17px; font-weight:700; padding:8px 18px; border-radius:999px;
+    background:rgba(0,0,0,.6); opacity:0; transition:opacity .25s; }
+  #toast.show { opacity:1; }
+  .bottomCenter { align-self:center; text-align:center; }
+
+  /* ---- Full-screen menus (interactive) ---- */
+  .screen { position:absolute; inset:0; display:none; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; gap:18px; padding:24px;
+    background:radial-gradient(circle at 50% 35%, rgba(30,34,45,.72), rgba(8,9,12,.92)); }
+  .screen.show { display:flex; }
+  .screen h1 { font-size:54px; font-weight:800; letter-spacing:1px; text-shadow:var(--shadow); }
+  .screen h1 .ant { font-size:48px; }
+  .screen h2 { font-size:34px; font-weight:800; }
+  .screen p { font-size:16px; max-width:460px; opacity:.9; line-height:1.5; }
+  .keys { font-size:14px; opacity:.85; line-height:1.8; }
+  .keys b { background:rgba(255,255,255,.14); border-radius:6px; padding:2px 8px; }
+  button { pointer-events:auto; cursor:pointer; font:inherit; font-weight:700; font-size:18px;
+    color:#1b1207; background:linear-gradient(180deg,#ffd76b,#f4b528);
+    border:none; border-radius:999px; padding:14px 34px; box-shadow:var(--shadow);
+    transition:transform .08s ease; }
+  button:hover { transform:translateY(-2px); }
+  button:active { transform:translateY(0); }
+  .small { font-size:13px; opacity:.7; }
+  .levelChips { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; max-width:520px; }
+  .chip { font-size:12px; padding:6px 12px; border-radius:999px;
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="row">
+      <div class="panel">
+        <div id="levelName">Backyard</div>
+        <div id="levelSub">Level 1 of 5</div>
+        <div id="objective">🔎 Find the hidden sugar</div>
+        <div id="prox">❄️ Cold</div>
+      </div>
+      <div class="panel" style="text-align:right">
+        <div id="lives">🐜🐜🐜</div>
+        <div id="livesLabel">ants left</div>
+        <div id="timer" style="display:none"></div>
+      </div>
+    </div>
+    <div class="panel bottomCenter small">
+      WASD / Arrows to move &nbsp;·&nbsp; Click the ground to walk there
+    </div>
+  </div>
+  <div id="toast"></div>
+
+  <div id="titleScreen" class="screen show">
+    <h1><span class="ant">🐜</span> SweetAnts</h1>
+    <p>You are an ant. Each level hides one precious piece of <b>sugar</b>.
+       Find it to advance — and earn an extra ant. Dodge spiders, beetles, mice,
+       cats and traps. Every ant is a life. Lose them all and it's over.</p>
+    <div class="levelChips">
+      <span class="chip">1 · Backyard</span>
+      <span class="chip">2 · Kitchen</span>
+      <span class="chip">3 · Pantry</span>
+      <span class="chip">4 · Dining Room</span>
+      <span class="chip">5 · The Sink</span>
+    </div>
+    <div class="keys"><b>W A S D</b> / Arrow keys — move &nbsp;&nbsp; <b>Click</b> — walk to a spot</div>
+    <button id="startBtn">Start exploring 🐜</button>
+    <div class="small">Tip: enemies get bigger and smarter every level. Use the open space.</div>
+  </div>
+
+  <div id="levelScreen" class="screen">
+    <h2 id="levelTitle">Sugar found! 🍬</h2>
+    <p id="levelMsg">A new ant joins your colony.</p>
+    <button id="nextBtn">Next level →</button>
+  </div>
+
+  <div id="overScreen" class="screen">
+    <h2>Your colony fell 💀</h2>
+    <p id="overMsg">All your ants were lost.</p>
+    <button id="retryBtn">Try again</button>
+  </div>
+
+  <div id="winScreen" class="screen">
+    <h1>🏆 Sweet Victory!</h1>
+    <p id="winMsg">You found all 5 pieces of sugar and led your colony to glory.</p>
+    <button id="playAgainBtn">Play again</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ============================================================
+//  SweetAnts — open-floorplan 3D isometric low-poly ant game
+// ============================================================
+
+// ---------- Renderer / Scene / Camera ----------
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.insertBefore(renderer.domElement, app.firstChild);
+
+const scene = new THREE.Scene();
+
+const VIEW = 18;                              // ortho half-height (zoom)
+const camera = new THREE.OrthographicCamera(-VIEW, VIEW, VIEW, -VIEW, -200, 600);
+const CAM_OFFSET = new THREE.Vector3(42, 54, 42);
+function resize(){
+  const a = innerWidth/innerHeight;
+  camera.left=-VIEW*a; camera.right=VIEW*a; camera.top=VIEW; camera.bottom=-VIEW;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- Lights ----------
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444455, 0.6);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-50; sun.shadow.camera.right=50;
+sun.shadow.camera.top=50;  sun.shadow.camera.bottom=-50;
+sun.shadow.camera.near=1;  sun.shadow.camera.far=220;
+sun.shadow.bias=-0.0006;
+scene.add(sun, sun.target);
+
+// ---------- State ----------
+const STATE = { MENU:'menu', PLAY:'play', LEVELDONE:'leveldone', OVER:'over', WIN:'win' };
+let state = STATE.MENU;
+
+const levelGroup = new THREE.Group();
+scene.add(levelGroup);
+
+let half = 16;                 // arena half-size
+let obstacles = [];            // [{x,z,shape,hw,hd,r}]
+let player = null;             // {group,pos,vel,facing,radius}
+let enemies = [];
+let sugar = null;              // {group,pos}
+let startWorld = new THREE.Vector3();
+let levelIndex = 0, lives = 3, invuln = 0, levelTime = 0;
+let clickTarget = null;
+
+const PLAYER_SPEED = 8.5;
+const ACCEL = 11;              // velocity smoothing (higher = snappier)
+const PICKUP_R = 2.4;
+const DETECT_R = 15;           // chase activation radius
+
+// ---------- Level definitions (open arenas, fewer/bigger enemies) ----------
+const LEVELS = [
+  { name:'Backyard', sub:'Level 1 of 5', half:16, seed:101, grid:false,
+    sky:0x9ad7ff, fog:0xbfe6ff, ground:0x4f8a3a, wall:0x356b2a, accent:0x6fb14e,
+    timer:null, baseSpeed:3.0, obstacles:5,
+    enemies:[ {kind:'spider', behavior:'stationary', count:1},
+              {kind:'trap',   behavior:'stationary', count:1} ] },
+
+  { name:'Kitchen', sub:'Level 2 of 5', half:17, seed:202, grid:true,
+    sky:0xeef2f6, fog:0xdfe6ee, ground:0xcfc8b8, wall:0x9b9482, accent:0xb9b09a,
+    timer:null, baseSpeed:3.4, obstacles:6,
+    enemies:[ {kind:'beetle', behavior:'patrol', count:1},
+              {kind:'mouse',  behavior:'patrol', count:1} ] },
+
+  { name:'Pantry', sub:'Level 3 of 5', half:18, seed:303, grid:false,
+    sky:0x3a2c20, fog:0x2a2018, ground:0x8a5a36, wall:0x5c3a23, accent:0xb07a45,
+    timer:80, baseSpeed:3.8, obstacles:6,
+    enemies:[ {kind:'spider', behavior:'chase',      count:1},
+              {kind:'beetle', behavior:'patrol',     count:1},
+              {kind:'trap',   behavior:'stationary', count:1} ] },
+
+  { name:'Dining Room', sub:'Level 4 of 5', half:19, seed:404, grid:true,
+    sky:0xf0e6d2, fog:0xe6d8bf, ground:0xc25151, wall:0x7a3838, accent:0xe0b070,
+    timer:75, baseSpeed:4.2, obstacles:7,
+    enemies:[ {kind:'cat',   behavior:'chase',      count:1},
+              {kind:'mouse', behavior:'patrol',     count:1},
+              {kind:'trap',  behavior:'stationary', count:1} ] },
+
+  { name:'The Sink', sub:'Level 5 of 5', half:20, seed:505, grid:true,
+    sky:0x171a1f, fog:0x12151a, ground:0x394048, wall:0x232830, accent:0x4a93c4,
+    timer:65, baseSpeed:4.6, obstacles:8,
+    enemies:[ {kind:'cat',    behavior:'chase',      count:1},
+              {kind:'spider', behavior:'chase',      count:1},
+              {kind:'mouse',  behavior:'patrol',     count:1},
+              {kind:'trap',   behavior:'stationary', count:1} ] },
+];
+
+// ---------- Utilities ----------
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15, 1|a); t=t+Math.imul(t^t>>>7, 61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296; }; }
+function lerpAngle(a,b,t){ let d=((b-a+Math.PI)%(Math.PI*2))-Math.PI;
+  if(d<-Math.PI) d+=Math.PI*2; return a+d*t; }
+function dist2D(ax,az,bx,bz){ return Math.hypot(ax-bx, az-bz); }
+
+// Solid test: circle of radius `rad` at (x,z) vs arena border + obstacles.
+function hitsSolid(x, z, rad){
+  if(x < -half+rad || x > half-rad || z < -half+rad || z > half-rad) return true;
+  for(const o of obstacles){
+    if(o.shape==='cyl'){
+      if(dist2D(x,z,o.x,o.z) < o.r+rad) return true;
+    } else {
+      const nx=Math.max(o.x-o.hw, Math.min(x, o.x+o.hw));
+      const nz=Math.max(o.z-o.hd, Math.min(z, o.z+o.hd));
+      if(dist2D(x,z,nx,nz) < rad) return true;
+    }
+  }
+  return false;
+}
+// A free roam point inside the arena (not inside an obstacle).
+function freePoint(rng){
+  for(let i=0;i<60;i++){
+    const x=(rng()*2-1)*(half-3), z=(rng()*2-1)*(half-3);
+    if(!hitsSolid(x,z,1.4)) return new THREE.Vector3(x,0,z);
+  }
+  return new THREE.Vector3(0,0,0);
+}
+
+// ---------- Material helper ----------
+function mat(color, opts={}){
+  return new THREE.MeshStandardMaterial({ color, flatShading:true, roughness:0.78, ...opts });
+}
+
+// ---------- Models ----------
+function legSet(group, color, n, spread, len, y){
+  const m=mat(color), geo=new THREE.CylinderGeometry(0.06,0.06,len,4);
+  for(let i=0;i<n;i++){ const t=n===1?0:i/(n-1)-0.5;
+    for(const s of [-1,1]){ const l=new THREE.Mesh(geo,m);
+      l.position.set(s*0.35,y,t*spread); l.rotation.z=s*0.9; l.castShadow=true; group.add(l); } }
+}
+function makeAnt(color=0x23232a){
+  const g=new THREE.Group(); const body=mat(color,{roughness:0.55});
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.5,8,6),body); head.position.set(0,0.55,0.95);
+  const thorax=new THREE.Mesh(new THREE.SphereGeometry(0.42,8,6),body); thorax.position.set(0,0.5,0.05);
+  const abdo=new THREE.Mesh(new THREE.SphereGeometry(0.66,8,6),body); abdo.position.set(0,0.6,-1.05); abdo.scale.set(1,0.92,1.35);
+  [head,thorax,abdo].forEach(m=>{m.castShadow=true; g.add(m);});
+  const ag=new THREE.CylinderGeometry(0.04,0.04,0.7,4);
+  for(const s of [-1,1]){ const a=new THREE.Mesh(ag,body); a.position.set(s*0.18,0.95,1.35); a.rotation.x=-0.5; a.rotation.z=s*0.3; g.add(a); }
+  legSet(g,color,3,1.3,1.0,0.28);
+  return g;
+}
+function makeEnemy(kind){
+  const g=new THREE.Group(); let hitR=1.5, sc=1.3;
+  if(kind==='spider'){
+    const b=mat(0x16161a,{roughness:0.5});
+    const ab=new THREE.Mesh(new THREE.SphereGeometry(0.7,8,6),b); ab.position.y=0.7; ab.castShadow=true; g.add(ab);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.4,8,6),b); hd.position.set(0,0.6,0.7); hd.castShadow=true; g.add(hd);
+    const lg=new THREE.CylinderGeometry(0.05,0.05,1.4,4);
+    for(let i=0;i<4;i++){ const t=i/3-0.5; for(const s of [-1,1]){ const l=new THREE.Mesh(lg,b);
+      l.position.set(s*0.45,0.55,t*0.9); l.rotation.z=s*1.0; l.rotation.x=t*0.5; g.add(l); } }
+    hitR=1.7; sc=1.4;
+  } else if(kind==='beetle'){
+    const sh=mat(0x9a2f2f,{roughness:0.4,metalness:0.1});
+    const dome=new THREE.Mesh(new THREE.SphereGeometry(0.75,10,6,0,Math.PI*2,0,Math.PI/2),sh);
+    dome.position.y=0.45; dome.scale.set(1,0.8,1.3); dome.castShadow=true; g.add(dome);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.35,8,6),mat(0x1c1c1c)); hd.position.set(0,0.4,0.95); hd.castShadow=true; g.add(hd);
+    legSet(g,0x1c1c1c,3,1.3,0.7,0.2); hitR=1.6; sc=1.4;
+  } else if(kind==='mouse'){
+    const fur=mat(0x9b9ba0,{roughness:0.9});
+    const bd=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,8),fur); bd.position.y=0.7; bd.scale.set(1,0.85,1.5); bd.castShadow=true; g.add(bd);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.45,8,6),fur); hd.position.set(0,0.7,1.0); hd.castShadow=true; g.add(hd);
+    for(const s of [-1,1]){ const e=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),mat(0xcc9999)); e.position.set(s*0.28,1.05,1.0); e.scale.set(1,1,0.4); g.add(e); }
+    const tail=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.02,1.4,5),mat(0xc08080)); tail.position.set(0,0.55,-1.3); tail.rotation.x=1.2; g.add(tail);
+    hitR=1.8; sc=1.3;
+  } else if(kind==='cat'){
+    const fur=mat(0xd98a3a,{roughness:0.85});
+    const bd=new THREE.Mesh(new THREE.SphereGeometry(1.1,12,8),fur); bd.position.y=1.0; bd.scale.set(1,0.85,1.6); bd.castShadow=true; g.add(bd);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.7,10,8),fur); hd.position.set(0,1.25,1.4); hd.castShadow=true; g.add(hd);
+    for(const s of [-1,1]){ const ear=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.5,4),fur); ear.position.set(s*0.35,1.85,1.4); g.add(ear); }
+    for(const s of [-1,1]){ const eye=new THREE.Mesh(new THREE.SphereGeometry(0.12,6,6),mat(0x143d22,{emissive:0x115522,emissiveIntensity:0.5})); eye.position.set(s*0.28,1.35,2.0); g.add(eye); }
+    const tail=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.08,2.2,6),fur); tail.position.set(0,1.2,-1.7); tail.rotation.x=-0.8; g.add(tail);
+    legSet(g,0xd98a3a,2,1.8,1.0,0.5); hitR=2.6; sc=1.1;
+  } else if(kind==='trap'){
+    const base=new THREE.Mesh(new THREE.BoxGeometry(2,0.3,1.2),mat(0x6b4a2b)); base.position.y=0.15; base.castShadow=true; base.receiveShadow=true; g.add(base);
+    const bait=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),mat(0xf2e3b0,{emissive:0x333311,emissiveIntensity:0.3})); bait.position.set(0.5,0.42,0); g.add(bait);
+    const bar=new THREE.Mesh(new THREE.TorusGeometry(0.55,0.06,6,16,Math.PI),mat(0xcccccc,{metalness:0.7,roughness:0.3})); bar.position.set(-0.3,0.3,0); bar.rotation.x=Math.PI/2; bar.rotation.z=0.5; g.add(bar);
+    hitR=1.8; sc=1.4;
+  }
+  g.scale.setScalar(sc);
+  g.userData.hitR = hitR;
+  return g;
+}
+function makeSugar(){
+  const g=new THREE.Group();
+  const white=mat(0xffffff,{emissive:0xffffff,emissiveIntensity:0.3,roughness:0.3});
+  const main=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.1,1.1),white); main.position.y=0.7; main.rotation.set(0.3,0.6,0.2); main.castShadow=true; g.add(main);
+  for(let i=0;i<3;i++){ const c=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6),white);
+    c.position.set((Math.random()-0.5)*1.1,0.4+Math.random()*0.4,(Math.random()-0.5)*1.1);
+    c.rotation.set(Math.random(),Math.random(),Math.random()); c.castShadow=true; g.add(c); }
+  const glow=new THREE.PointLight(0xfff3c0,1.0,8,2); glow.position.y=1.2; g.add(glow);
+  const sparkMat=mat(0xfff6cc,{emissive:0xffe680,emissiveIntensity:0.9});
+  const sparks=new THREE.Group();
+  for(let i=0;i<6;i++){ const s=new THREE.Mesh(new THREE.OctahedronGeometry(0.16),sparkMat);
+    const a=i/6*Math.PI*2; s.position.set(Math.cos(a)*1.6,1.2,Math.sin(a)*1.6); sparks.add(s); }
+  g.add(sparks); g.userData.sparks=sparks; g.userData.main=main;
+  return g;
+}
+
+// ---------- Build a level ----------
+function disposeGroup(grp){
+  grp.traverse(o=>{ if(o.geometry) o.geometry.dispose();
+    if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose()); } });
+  grp.clear();
+}
+function addBorder(color){
+  const t=2.5, h=3.2, span=half*2 + t*2, m=mat(color);
+  const make=(x,z,w,d)=>{ const wall=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+    wall.position.set(x,h/2,z); wall.castShadow=true; wall.receiveShadow=true; levelGroup.add(wall); };
+  make(0,-half-t/2, span, t);
+  make(0, half+t/2, span, t);
+  make(-half-t/2,0, t, span);
+  make( half+t/2,0, t, span);
+}
+
+function buildLevel(idx){
+  disposeGroup(levelGroup);
+  enemies = []; obstacles = [];
+  const def = LEVELS[idx];
+  half = def.half;
+  const rng = mulberry32(def.seed);
+
+  // environment
+  scene.background = new THREE.Color(def.sky);
+  scene.fog = new THREE.Fog(def.fog, 70, 160);
+  hemi.color.set(def.sky); hemi.groundColor.set(def.wall);
+
+  // floor + optional tile grid
+  const size = half*2;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size,size), mat(def.ground,{roughness:0.95}));
+  floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; levelGroup.add(floor);
+  if(def.grid){
+    const gh=new THREE.GridHelper(size, Math.round(size/4), def.accent, def.accent);
+    gh.position.y=0.02; gh.material.opacity=0.22; gh.material.transparent=true; levelGroup.add(gh);
+  }
+  addBorder(def.wall);
+
+  // start (front edge) and hidden sugar (back area)
+  startWorld.set(0, 0, half-4);
+  const sugarPos = new THREE.Vector3((rng()*2-1)*(half-5), 0, -(half-6)+rng()*3);
+
+  // obstacles — sparse furniture/cover, generously spaced so there's room to dodge
+  let tries=0;
+  while(obstacles.length < def.obstacles && tries < 500){
+    tries++;
+    const x=(rng()*2-1)*(half-4), z=(rng()*2-1)*(half-4);
+    if(dist2D(x,z,startWorld.x,startWorld.z) < 8) continue;       // keep spawn clear
+    if(dist2D(x,z,sugarPos.x,sugarPos.z) < 5) continue;          // don't bury sugar fully
+    if(obstacles.some(o=>dist2D(o.x,o.z,x,z) < 9)) continue;     // wide lanes between props
+    const shape = rng()<0.45 ? 'cyl' : 'box';
+    const o = { x, z, shape };
+    const h = 1.4 + rng()*1.6;
+    let meshGeo, meshY=h/2;
+    if(shape==='cyl'){
+      o.r = 1.4 + rng()*1.1;
+      meshGeo = new THREE.CylinderGeometry(o.r, o.r*1.05, h, 7);
+    } else {
+      o.hw = 1.6 + rng()*1.8; o.hd = 1.6 + rng()*1.8;
+      meshGeo = new THREE.BoxGeometry(o.hw*2, h, o.hd*2);
+    }
+    const shade = new THREE.Color(def.wall).offsetHSL(0,(rng()-0.5)*0.04,(rng()-0.3)*0.12);
+    const m = new THREE.Mesh(meshGeo, mat(shade.getHex()));
+    m.position.set(x, meshY, z); m.castShadow=true; m.receiveShadow=true; levelGroup.add(m);
+    obstacles.push(o);
+  }
+
+  // sugar
+  sugar = makeSugar(); sugar.position.copy(sugarPos); levelGroup.add(sugar); sugar.pos = sugarPos.clone();
+
+  // enemies — placed with breathing room from the spawn and each other
+  for(const spec of def.enemies){
+    for(let n=0;n<spec.count;n++){
+      let pos=null;
+      for(let t=0;t<200;t++){
+        const x=(rng()*2-1)*(half-4), z=(rng()*2-1)*(half-5);
+        if(dist2D(x,z,startWorld.x,startWorld.z) < half*0.8) continue;  // far from spawn
+        if(dist2D(x,z,sugarPos.x,sugarPos.z) < 5) continue;
+        if(hitsSolid(x,z,1.6)) continue;
+        if(enemies.some(e=>dist2D(e.pos.x,e.pos.z,x,z) < 9)) continue;   // spread enemies out
+        pos=new THREE.Vector3(x,0,z); break;
+      }
+      if(!pos) pos=freePoint(rng);
+      const g=makeEnemy(spec.kind); g.position.copy(pos); levelGroup.add(g);
+      const isCat=spec.kind==='cat';
+      enemies.push({ group:g, pos:pos.clone(), kind:spec.kind, behavior:spec.behavior,
+        speed:def.baseSpeed*(isCat?1.12:1), hitR:g.userData.hitR, rad:1.1,
+        roam:null, facing:0, phase:rng()*6.28 });
+    }
+  }
+
+  // player
+  if(!player) player={ group:makeAnt(0x23232a), pos:new THREE.Vector3(), vel:new THREE.Vector3(), facing:0, radius:0.7 };
+  scene.add(player.group);
+  player.pos.copy(startWorld); player.vel.set(0,0,0); player.facing=0;
+  clickTarget=null;
+  syncCamera(true);
+
+  levelTime = def.timer || 0;
+  hudLevelName.textContent = def.name;
+  hudLevelSub.textContent = def.sub;
+  hudTimer.style.display = def.timer ? 'block' : 'none';
+  invuln = 1.0;
+  updateHud();
+}
+
+// ---------- Camera / sun follow ----------
+function syncCamera(snap){
+  const t=player.pos;
+  const desired=new THREE.Vector3(t.x+CAM_OFFSET.x, CAM_OFFSET.y, t.z+CAM_OFFSET.z);
+  if(snap) camera.position.copy(desired); else camera.position.lerp(desired,0.14);
+  camera.lookAt(t.x,0,t.z);
+  sun.position.set(t.x+30,55,t.z+18);
+  sun.target.position.set(t.x,0,t.z); sun.target.updateMatrixWorld();
+}
+
+// ---------- Input ----------
+const keys=new Set();
+addEventListener('keydown',e=>{ const k=e.key.toLowerCase();
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault(); keys.add(k); });
+addEventListener('keyup',e=> keys.delete(e.key.toLowerCase()));
+
+const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
+const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(state!==STATE.PLAY) return;
+  ndc.x=(e.clientX/innerWidth)*2-1; ndc.y=-(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(ndc,camera);
+  const hit=new THREE.Vector3();
+  if(ray.ray.intersectPlane(groundPlane,hit)) clickTarget=hit;
+});
+
+function inputDir(){
+  let f=0,s=0;
+  if(keys.has('w')||keys.has('arrowup')) f+=1;
+  if(keys.has('s')||keys.has('arrowdown')) f-=1;
+  if(keys.has('d')||keys.has('arrowright')) s+=1;
+  if(keys.has('a')||keys.has('arrowleft')) s-=1;
+  if(f===0&&s===0) return null;
+  clickTarget=null;
+  const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
+  const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).normalize();
+  return new THREE.Vector3().addScaledVector(fwd,f).addScaledVector(right,s).normalize();
+}
+
+// ---------- Update: player (velocity-smoothed) ----------
+let walkPhase=0;
+function updatePlayer(dt){
+  let dir=inputDir();
+  if(!dir && clickTarget){
+    const to=new THREE.Vector3(clickTarget.x-player.pos.x,0,clickTarget.z-player.pos.z);
+    if(to.length()>0.4) dir=to.normalize(); else clickTarget=null;
+  }
+  // smooth toward desired velocity
+  const desX=dir?dir.x*PLAYER_SPEED:0, desZ=dir?dir.z*PLAYER_SPEED:0;
+  const k=Math.min(1,ACCEL*dt);
+  player.vel.x+=(desX-player.vel.x)*k;
+  player.vel.z+=(desZ-player.vel.z)*k;
+  // move with wall-sliding
+  const mvx=player.vel.x*dt, mvz=player.vel.z*dt;
+  if(!hitsSolid(player.pos.x+mvx, player.pos.z, player.radius)) player.pos.x+=mvx; else player.vel.x*=0.3;
+  if(!hitsSolid(player.pos.x, player.pos.z+mvz, player.radius)) player.pos.z+=mvz; else player.vel.z*=0.3;
+
+  const sp=Math.hypot(player.vel.x,player.vel.z), moving=sp>0.6;
+  if(moving){ const tf=Math.atan2(player.vel.x,player.vel.z);
+    player.facing=lerpAngle(player.facing,tf,Math.min(1,14*dt)); walkPhase+=dt*12; }
+  const g=player.group;
+  g.position.set(player.pos.x, moving?Math.abs(Math.sin(walkPhase))*0.12:0, player.pos.z);
+  g.rotation.y=player.facing;
+  if(invuln>0){ invuln-=dt; g.visible=Math.floor(invuln*12)%2===0; } else g.visible=true;
+}
+
+// ---------- Update: enemies (open-floor steering) ----------
+function updateEnemies(dt){
+  for(const e of enemies){
+    if(e.behavior==='stationary'){
+      e.group.position.y=Math.sin(performance.now()*0.003+e.phase)*0.06;
+      e.group.rotation.y+=dt*0.4; continue;
+    }
+    const dP=dist2D(e.pos.x,e.pos.z,player.pos.x,player.pos.z);
+    let tx,tz;
+    if(e.behavior==='chase' && dP<DETECT_R && invuln<=0){ tx=player.pos.x; tz=player.pos.z; e.roam=null; }
+    else { if(!e.roam || dist2D(e.pos.x,e.pos.z,e.roam.x,e.roam.z)<1.6) e.roam=freePoint(Math.random);
+           tx=e.roam.x; tz=e.roam.z; }
+    let dx=tx-e.pos.x, dz=tz-e.pos.z; const len=Math.hypot(dx,dz)||1; dx/=len; dz/=len;
+    const step=e.speed*dt; let moved=false;
+    if(!hitsSolid(e.pos.x+dx*step, e.pos.z, e.rad)){ e.pos.x+=dx*step; moved=true; }
+    if(!hitsSolid(e.pos.x, e.pos.z+dz*step, e.rad)){ e.pos.z+=dz*step; moved=true; }
+    if(!moved) e.roam=freePoint(Math.random);   // sidestep around cover
+    if(moved){ const tf=Math.atan2(dx,dz); e.facing=lerpAngle(e.facing,tf,Math.min(1,9*dt)); e.group.rotation.y=e.facing; }
+    e.group.position.set(e.pos.x, Math.abs(Math.sin(performance.now()*0.01+e.phase))*0.05, e.pos.z);
+  }
+}
+
+function checkCollisions(){
+  if(invuln>0) return;
+  for(const e of enemies){
+    if(dist2D(e.pos.x,e.pos.z,player.pos.x,player.pos.z) < e.hitR+player.radius){ loseLife(); return; }
+  }
+}
+function loseLife(reason){
+  lives--; updateHud(); beep(140,0.25,'sawtooth');
+  if(lives<=0){ gameOver(); return; }
+  toast(reason||'−1 ant! 💔'); invuln=1.6;
+  player.pos.copy(startWorld); player.vel.set(0,0,0); player.facing=0; clickTarget=null;
+  for(const e of enemies){ e.roam=null; }    // give chasers a moment to reset toward roam
+  const def=LEVELS[levelIndex]; if(def.timer) levelTime=def.timer;
+}
+function checkSugar(){
+  if(!sugar) return;
+  if(dist2D(sugar.pos.x,sugar.pos.z,player.pos.x,player.pos.z) < PICKUP_R) levelComplete();
+}
+
+// ---------- Flow ----------
+function startGame(){ ensureAudio(); lives=3; levelIndex=0; hideAllScreens(); buildLevel(0); state=STATE.PLAY; }
+function levelComplete(){
+  state=STATE.LEVELDONE; lives++; updateHud();
+  beep(660,0.12,'square'); setTimeout(()=>beep(880,0.16,'square'),120);
+  if(levelIndex===LEVELS.length-1){ winGame(); return; }
+  levelTitle.textContent='Sugar found! 🍬';
+  levelMsg.textContent=`Level ${levelIndex+1} cleared — a new ant joins your colony (${lives} ants).`;
+  showScreen(levelScreen);
+}
+function nextLevel(){ levelIndex++; hideAllScreens(); buildLevel(levelIndex); state=STATE.PLAY; }
+function gameOver(){ state=STATE.OVER;
+  overMsg.textContent=`You reached Level ${levelIndex+1} — ${LEVELS[levelIndex].name}. The colony is gone.`;
+  beep(90,0.5,'sawtooth'); showScreen(overScreen); }
+function winGame(){ state=STATE.WIN;
+  winMsg.textContent=`You gathered all 5 pieces of sugar and finished with ${lives} ants. Sweet!`;
+  beep(660,0.1); setTimeout(()=>beep(880,0.1),110); setTimeout(()=>beep(1100,0.2),230);
+  showScreen(winScreen); }
+
+// ---------- HUD / screens ----------
+const hudLevelName=document.getElementById('levelName');
+const hudLevelSub=document.getElementById('levelSub');
+const hudLives=document.getElementById('lives');
+const hudTimer=document.getElementById('timer');
+const hudProx=document.getElementById('prox');
+const toastEl=document.getElementById('toast');
+const titleScreen=document.getElementById('titleScreen');
+const levelScreen=document.getElementById('levelScreen');
+const overScreen=document.getElementById('overScreen');
+const winScreen=document.getElementById('winScreen');
+const levelTitle=document.getElementById('levelTitle');
+const levelMsg=document.getElementById('levelMsg');
+const overMsg=document.getElementById('overMsg');
+const winMsg=document.getElementById('winMsg');
+
+function updateHud(){ hudLives.textContent = lives>0 ? '🐜'.repeat(Math.min(lives,8))+(lives>8?` ×${lives}`:'') : '—'; }
+let toastTimer=0;
+function toast(msg){ toastEl.textContent=msg; toastEl.classList.add('show'); toastTimer=1.6; }
+function showScreen(el){ el.classList.add('show'); }
+function hideAllScreens(){ [titleScreen,levelScreen,overScreen,winScreen].forEach(s=>s.classList.remove('show')); }
+
+document.getElementById('startBtn').onclick=startGame;
+document.getElementById('nextBtn').onclick=nextLevel;
+document.getElementById('retryBtn').onclick=startGame;
+document.getElementById('playAgainBtn').onclick=startGame;
+
+function updateProximity(){
+  if(!sugar) return;
+  const d=dist2D(sugar.pos.x,sugar.pos.z,player.pos.x,player.pos.z);
+  hudProx.textContent = d<8?'🔥 Burning hot!' : d<16?'🌤️ Warm' : d<28?'🧭 Getting closer' : '❄️ Cold';
+}
+
+// ---------- Audio ----------
+let actx=null;
+function ensureAudio(){ if(!actx){ try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function beep(freq,dur=0.15,type='sine'){
+  if(!actx) return;
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type=type; o.frequency.value=freq; o.connect(g); g.connect(actx.destination);
+  g.gain.setValueAtTime(0.0001,actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.25,actx.currentTime+0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+dur);
+  o.start(); o.stop(actx.currentTime+dur);
+}
+
+// ---------- Main loop ----------
+const clock=new THREE.Clock();
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(state===STATE.PLAY){
+    updatePlayer(dt); updateEnemies(dt); checkCollisions(); checkSugar();
+    if(LEVELS[levelIndex].timer){
+      levelTime-=dt;
+      if(levelTime<=0) loseLife('⏰ Out of time! −1 ant');
+      const t=Math.max(0,levelTime|0);
+      hudTimer.textContent=`⏱ ${(t/60|0)}:${String(t%60).padStart(2,'0')}`;
+      hudTimer.style.color=levelTime<15?'#ff7a7a':'#fff';
+    }
+    updateProximity(); syncCamera(false);
+  }
+  if(sugar){ sugar.userData.sparks.rotation.y+=dt*1.5; sugar.userData.main.rotation.y+=dt*0.8;
+    sugar.position.y=Math.sin(performance.now()*0.003)*0.15; }
+  if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0) toastEl.classList.remove('show'); }
+  renderer.render(scene,camera);
+}
+loop();
+</script>
+</body>
+</html>
