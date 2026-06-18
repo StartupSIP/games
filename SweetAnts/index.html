@@ -26,6 +26,16 @@
   #timer { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
   #objective { font-size:13px; opacity:.9; }
   #prox { font-size:15px; font-weight:600; margin-top:2px; }
+  #compassRow { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  #compass { position:relative; width:46px; height:46px; border-radius:50%;
+    background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.3);
+    box-shadow:inset 0 0 6px rgba(0,0,0,.4); flex:0 0 auto; }
+  #compass::after { content:''; position:absolute; left:50%; top:50%;
+    width:4px; height:4px; margin:-2px 0 0 -2px; border-radius:50%; background:rgba(255,255,255,.7); }
+  #needle { position:absolute; left:50%; top:50%; width:0; height:0;
+    border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:17px solid #ffd34e;
+    transform-origin:50% 100%; transform:translate(-50%,-100%) rotate(0deg);
+    filter:drop-shadow(0 0 2px rgba(0,0,0,.5)); }
   #toast { position:absolute; top:84px; left:50%; transform:translateX(-50%);
     font-size:17px; font-weight:700; padding:8px 18px; border-radius:999px;
     background:rgba(0,0,0,.6); opacity:0; transition:opacity .25s; }
@@ -64,6 +74,10 @@
         <div id="levelSub">Level 1 of 5</div>
         <div id="objective">🔎 Find the hidden sugar</div>
         <div id="prox">❄️ Cold</div>
+        <div id="compassRow">
+          <div id="compass"><div id="needle"></div></div>
+          <span class="small" style="opacity:.8">points to the sugar 🍬</span>
+        </div>
       </div>
       <div class="panel" style="text-align:right">
         <div id="lives">🐜🐜🐜</div>
@@ -88,6 +102,11 @@
       <span class="chip">3 · Pantry</span>
       <span class="chip">4 · Dining Room</span>
       <span class="chip">5 · The Sink</span>
+      <span class="chip">6 · Garden Shed</span>
+      <span class="chip">7 · Greenhouse</span>
+      <span class="chip">8 · The Drain</span>
+      <span class="chip">9 · Picnic Table</span>
+      <span class="chip">10 · The Sugar Vault</span>
     </div>
     <div class="keys"><b>W A S D</b> / Arrow keys — move &nbsp;&nbsp; <b>Click</b> — walk to a spot</div>
     <button id="startBtn">Start exploring 🐜</button>
@@ -108,7 +127,7 @@
 
   <div id="winScreen" class="screen">
     <h1>🏆 Sweet Victory!</h1>
-    <p id="winMsg">You found all 5 pieces of sugar and led your colony to glory.</p>
+    <p id="winMsg">You found all the sugar and led your colony to glory.</p>
     <button id="playAgainBtn">Play again</button>
   </div>
 </div>
@@ -121,7 +140,7 @@
 import * as THREE from 'three';
 
 // ============================================================
-//  SweetAnts — open-floorplan 3D isometric low-poly ant game
+//  SweetAnts — open-floorplan top-down low-poly ant game
 // ============================================================
 
 // ---------- Renderer / Scene / Camera ----------
@@ -137,7 +156,7 @@ const scene = new THREE.Scene();
 
 const VIEW = 18;                              // ortho half-height (zoom)
 const camera = new THREE.OrthographicCamera(-VIEW, VIEW, VIEW, -VIEW, -200, 600);
-const CAM_OFFSET = new THREE.Vector3(42, 54, 42);
+const CAM_OFFSET = new THREE.Vector3(0, 52, 38);  // top-down with a stronger tilt
 function resize(){
   const a = innerWidth/innerHeight;
   camera.left=-VIEW*a; camera.right=VIEW*a; camera.top=VIEW; camera.bottom=-VIEW;
@@ -171,49 +190,91 @@ let player = null;             // {group,pos,vel,facing,radius}
 let enemies = [];
 let sugar = null;              // {group,pos}
 let startWorld = new THREE.Vector3();
-let levelIndex = 0, lives = 3, invuln = 0, levelTime = 0;
+let levelIndex = 0, lives = 3, invuln = 0, levelTime = 0, levelTimerMax = 0;
 let clickTarget = null;
 
-const PLAYER_SPEED = 8.5;
+const PLAYER_SPEED = 10.5;     // always clearly faster than any enemy
 const ACCEL = 11;              // velocity smoothing (higher = snappier)
 const PICKUP_R = 2.4;
-const DETECT_R = 15;           // chase activation radius
+const DETECT_R = 18;           // chase activation radius
+const ARENA_SCALE = 2;         // arena size multiplier (×2 each side ≈ 4× the area)
 
 // ---------- Level definitions (open arenas, fewer/bigger enemies) ----------
 const LEVELS = [
-  { name:'Backyard', sub:'Level 1 of 5', half:16, seed:101, grid:false,
+  { name:'Backyard', sub:'Level 1 of 5', half:16, seed:101, grid:false, surface:'grass',
     sky:0x9ad7ff, fog:0xbfe6ff, ground:0x4f8a3a, wall:0x356b2a, accent:0x6fb14e,
     timer:null, baseSpeed:3.0, obstacles:5,
     enemies:[ {kind:'spider', behavior:'stationary', count:1},
               {kind:'trap',   behavior:'stationary', count:1} ] },
 
-  { name:'Kitchen', sub:'Level 2 of 5', half:17, seed:202, grid:true,
+  { name:'Kitchen', sub:'Level 2 of 5', half:17, seed:202, grid:true, surface:'tile',
     sky:0xeef2f6, fog:0xdfe6ee, ground:0xcfc8b8, wall:0x9b9482, accent:0xb9b09a,
     timer:null, baseSpeed:3.4, obstacles:6,
     enemies:[ {kind:'beetle', behavior:'patrol', count:1},
               {kind:'mouse',  behavior:'patrol', count:1} ] },
 
-  { name:'Pantry', sub:'Level 3 of 5', half:18, seed:303, grid:false,
+  { name:'Pantry', sub:'Level 3 of 5', half:18, seed:303, grid:false, surface:'wood',
     sky:0x3a2c20, fog:0x2a2018, ground:0x8a5a36, wall:0x5c3a23, accent:0xb07a45,
     timer:80, baseSpeed:3.8, obstacles:6,
     enemies:[ {kind:'spider', behavior:'chase',      count:1},
               {kind:'beetle', behavior:'patrol',     count:1},
               {kind:'trap',   behavior:'stationary', count:1} ] },
 
-  { name:'Dining Room', sub:'Level 4 of 5', half:19, seed:404, grid:true,
+  { name:'Dining Room', sub:'Level 4 of 5', half:19, seed:404, grid:true, surface:'carpet',
     sky:0xf0e6d2, fog:0xe6d8bf, ground:0xc25151, wall:0x7a3838, accent:0xe0b070,
     timer:75, baseSpeed:4.2, obstacles:7,
     enemies:[ {kind:'cat',   behavior:'chase',      count:1},
               {kind:'mouse', behavior:'patrol',     count:1},
               {kind:'trap',  behavior:'stationary', count:1} ] },
 
-  { name:'The Sink', sub:'Level 5 of 5', half:20, seed:505, grid:true,
+  { name:'The Sink', sub:'Level 5 of 5', half:20, seed:505, grid:true, surface:'metal',
     sky:0x171a1f, fog:0x12151a, ground:0x394048, wall:0x232830, accent:0x4a93c4,
     timer:65, baseSpeed:4.6, obstacles:8,
     enemies:[ {kind:'cat',    behavior:'chase',      count:1},
               {kind:'spider', behavior:'chase',      count:1},
               {kind:'mouse',  behavior:'patrol',     count:1},
               {kind:'trap',   behavior:'stationary', count:1} ] },
+
+  { name:'Garden Shed', sub:'', half:21, seed:606, grid:false, surface:'wood',
+    sky:0xb8a884, fog:0x6b5a3a, ground:0x6e5230, wall:0x3a2c1a, accent:0xb9772f,
+    timer:60, baseSpeed:5.0, obstacles:9,
+    enemies:[ {kind:'spider', behavior:'chase',      count:1},
+              {kind:'beetle', behavior:'patrol',     count:2},
+              {kind:'cat',    behavior:'chase',      count:1},
+              {kind:'trap',   behavior:'stationary', count:1} ] },
+
+  { name:'Greenhouse', sub:'', half:22, seed:707, grid:false, surface:'grass',
+    sky:0xdfffe0, fog:0xbfe6c0, ground:0x4f8a3a, wall:0x2f5f24, accent:0x8fcf5a,
+    timer:54, baseSpeed:5.4, obstacles:10,
+    enemies:[ {kind:'cat',    behavior:'chase',      count:1},
+              {kind:'spider', behavior:'chase',      count:2},
+              {kind:'mouse',  behavior:'patrol',     count:1},
+              {kind:'trap',   behavior:'stationary', count:1} ] },
+
+  { name:'The Drain', sub:'', half:24, seed:808, grid:true, surface:'metal',
+    sky:0x12161b, fog:0x0d1014, ground:0x2c333a, wall:0x1a1f25, accent:0x4a93c4,
+    timer:46, baseSpeed:5.9, obstacles:11,
+    enemies:[ {kind:'cat',    behavior:'chase',      count:2},
+              {kind:'spider', behavior:'chase',      count:2},
+              {kind:'mouse',  behavior:'patrol',     count:1},
+              {kind:'trap',   behavior:'stationary', count:2} ] },
+
+  { name:'Picnic Table', sub:'', half:23, seed:909, grid:false, surface:'carpet',
+    sky:0xf0e6d2, fog:0xd8c8aa, ground:0xb04a4a, wall:0x6e2f2f, accent:0xe0b070,
+    timer:50, baseSpeed:6.2, obstacles:10,
+    enemies:[ {kind:'cat',    behavior:'chase',      count:1},
+              {kind:'spider', behavior:'chase',      count:2},
+              {kind:'mouse',  behavior:'patrol',     count:2},
+              {kind:'beetle', behavior:'patrol',     count:1},
+              {kind:'trap',   behavior:'stationary', count:1} ] },
+
+  { name:'The Sugar Vault', sub:'', half:25, seed:1010, grid:true, surface:'metal',
+    sky:0x0e1116, fog:0x080a0e, ground:0x262c33, wall:0x161a20, accent:0xffd34e,
+    timer:40, baseSpeed:6.6, obstacles:12,
+    enemies:[ {kind:'cat',    behavior:'chase',      count:2},
+              {kind:'spider', behavior:'chase',      count:3},
+              {kind:'mouse',  behavior:'patrol',     count:1},
+              {kind:'trap',   behavior:'stationary', count:2} ] },
 ];
 
 // ---------- Utilities ----------
@@ -225,8 +286,9 @@ function lerpAngle(a,b,t){ let d=((b-a+Math.PI)%(Math.PI*2))-Math.PI;
 function dist2D(ax,az,bx,bz){ return Math.hypot(ax-bx, az-bz); }
 
 // Solid test: circle of radius `rad` at (x,z) vs arena border + obstacles.
-function hitsSolid(x, z, rad){
-  if(x < -half+rad || x > half-rad || z < -half+rad || z > half-rad) return true;
+function hitsSolid(x, z, rad, noClip=false, ignoreBounds=false){
+  if(noClip) return false;               // player: no walls, no furniture — fully free to roam
+  if(!ignoreBounds && (x < -half+rad || x > half-rad || z < -half+rad || z > half-rad)) return true;
   for(const o of obstacles){
     if(o.shape==='cyl'){
       if(dist2D(x,z,o.x,o.z) < o.r+rad) return true;
@@ -250,6 +312,84 @@ function freePoint(rng){
 // ---------- Material helper ----------
 function mat(color, opts={}){
   return new THREE.MeshStandardMaterial({ color, flatShading:true, roughness:0.78, ...opts });
+}
+
+// ---------- Procedural ground texture ----------
+// Bakes a themed surface (grass/tile/wood/carpet/metal) onto a canvas.
+// Returns { texture, worldPerTile } so the floor can set the right repeat.
+function shade(hex, dl, ds=0){
+  const c=new THREE.Color(hex).offsetHSL(0, ds, dl); return '#'+c.getHexString();
+}
+function makeGroundTexture(def){
+  const S=256, cv=document.createElement('canvas'); cv.width=cv.height=S;
+  const ctx=cv.getContext('2d'); const base=def.ground, accent=def.accent;
+  const rng=mulberry32(def.seed^0x9e37);
+  let worldPerTile=8;
+  ctx.fillStyle='#'+new THREE.Color(base).getHexString(); ctx.fillRect(0,0,S,S);
+
+  if(def.surface==='grass'){
+    worldPerTile=7;
+    for(let i=0;i<900;i++){ const x=rng()*S, y=rng()*S, len=4+rng()*8, lean=(rng()-0.5)*5;
+      ctx.strokeStyle=shade(base,(rng()-0.45)*0.12); ctx.lineWidth=1+rng();
+      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+lean,y-len); ctx.stroke(); }
+  } else if(def.surface==='tile'){
+    worldPerTile=8;                         // 2 tiles across the canvas
+    const half=S/2;
+    for(let ty=0;ty<2;ty++) for(let tx=0;tx<2;tx++){
+      ctx.fillStyle=shade(base,(rng()-0.5)*0.06); ctx.fillRect(tx*half,ty*half,half,half); }
+    ctx.strokeStyle=shade(base,-0.18); ctx.lineWidth=6;
+    ctx.strokeRect(0,0,S,S); ctx.beginPath(); ctx.moveTo(half,0); ctx.lineTo(half,S);
+    ctx.moveTo(0,half); ctx.lineTo(S,half); ctx.stroke();
+  } else if(def.surface==='wood'){
+    worldPerTile=12;
+    const planks=4, ph=S/planks;
+    for(let p=0;p<planks;p++){ ctx.fillStyle=shade(base,(rng()-0.5)*0.08); ctx.fillRect(0,p*ph,S,ph);
+      ctx.strokeStyle=shade(base,-0.12); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(0,p*ph); ctx.lineTo(S,p*ph); ctx.stroke();
+      for(let g=0;g<5;g++){ ctx.strokeStyle=shade(base,(rng()-0.6)*0.06); ctx.lineWidth=1;
+        const gy=p*ph+rng()*ph; ctx.beginPath(); ctx.moveTo(0,gy);
+        for(let x=0;x<=S;x+=24) ctx.lineTo(x,gy+Math.sin(x*0.05+p)*2); ctx.stroke(); } }
+  } else if(def.surface==='carpet'){
+    worldPerTile=5;
+    for(let i=0;i<5000;i++){ ctx.fillStyle=shade(base,(rng()-0.5)*0.1);
+      ctx.fillRect(rng()*S, rng()*S, 2, 2); }
+  } else if(def.surface==='metal'){
+    worldPerTile=9;
+    for(let y=0;y<S;y+=2){ ctx.strokeStyle=shade(base,(rng()-0.5)*0.07);
+      ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(S,y); ctx.stroke(); }
+    ctx.strokeStyle=shade(accent,0.1,0); ctx.globalAlpha=0.15;
+    ctx.lineWidth=20; ctx.beginPath(); ctx.moveTo(-40,S); ctx.lineTo(S,-40); ctx.stroke(); ctx.globalAlpha=1;
+  }
+  const tex=new THREE.CanvasTexture(cv);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.anisotropy=4;
+  return { texture:tex, worldPerTile };
+}
+
+// ---------- Scattered decals (decorative, non-colliding) ----------
+function scatterDecals(def, rng){
+  const surface=def.surface, n=Math.round(18 * ARENA_SCALE * ARENA_SCALE);
+  const pebble=mat(0x8a8276,{roughness:1});
+  const crumb=mat(0xc9a86a,{roughness:1});
+  const leaf=mat(def.accent,{roughness:1});
+  for(let i=0;i<n;i++){
+    const x=(rng()*2-1)*(half-3), z=(rng()*2-1)*(half-3);
+    if(dist2D(x,z,startWorld.x,startWorld.z) < 5) continue;
+    const r=rng(); let m;
+    if(surface==='grass'){
+      m = r<0.5 ? new THREE.Mesh(new THREE.ConeGeometry(0.18,0.6,4), leaf)
+                : new THREE.Mesh(new THREE.SphereGeometry(0.18+rng()*0.18,6,5), pebble);
+      m.position.set(x, r<0.5?0.3:0.08, z);
+    } else if(surface==='metal'){
+      m=new THREE.Mesh(new THREE.SphereGeometry(0.12+rng()*0.14,8,6),
+        mat(0x9fd0e6,{roughness:0.2,metalness:0.1,transparent:true,opacity:0.7}));
+      m.scale.y=0.4; m.position.set(x,0.05,z);
+    } else {
+      m = r<0.55 ? new THREE.Mesh(new THREE.BoxGeometry(0.16+rng()*0.16,0.12,0.16+rng()*0.16), crumb)
+                 : new THREE.Mesh(new THREE.SphereGeometry(0.14+rng()*0.14,6,5), pebble);
+      m.position.set(x,0.06,z);
+    }
+    m.rotation.set(rng()*0.4, rng()*6.28, rng()*0.4);
+    m.castShadow=true; levelGroup.add(m);
+  }
 }
 
 // ---------- Models ----------
@@ -300,7 +440,7 @@ function makeEnemy(kind){
     for(const s of [-1,1]){ const ear=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.5,4),fur); ear.position.set(s*0.35,1.85,1.4); g.add(ear); }
     for(const s of [-1,1]){ const eye=new THREE.Mesh(new THREE.SphereGeometry(0.12,6,6),mat(0x143d22,{emissive:0x115522,emissiveIntensity:0.5})); eye.position.set(s*0.28,1.35,2.0); g.add(eye); }
     const tail=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.08,2.2,6),fur); tail.position.set(0,1.2,-1.7); tail.rotation.x=-0.8; g.add(tail);
-    legSet(g,0xd98a3a,2,1.8,1.0,0.5); hitR=2.6; sc=1.1;
+    legSet(g,0xd98a3a,2,1.8,1.0,0.5); hitR=5.0; sc=2.2;   // cats are huge (200% bigger)
   } else if(kind==='trap'){
     const base=new THREE.Mesh(new THREE.BoxGeometry(2,0.3,1.2),mat(0x6b4a2b)); base.position.y=0.15; base.castShadow=true; base.receiveShadow=true; g.add(base);
     const bait=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),mat(0xf2e3b0,{emissive:0x333311,emissiveIntensity:0.3})); bait.position.set(0.5,0.42,0); g.add(bait);
@@ -327,6 +467,98 @@ function makeSugar(){
   return g;
 }
 
+// ---------- Themed obstacles (low-poly props that match each level) ----------
+// Returns a Group with userData.r = circular collider radius (enemies steer around it).
+function makeThemedObstacle(def, rng){
+  const g=new THREE.Group(); let r=1.4;
+  const pick=a=>a[(rng()*a.length)|0];
+  switch(def.surface){
+    case 'grass': {
+      const type=pick(['flower','bush','rock','mushroom']);
+      if(type==='flower'){
+        const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,1.5,5),mat(0x4a7a2c)); stem.position.y=0.75; g.add(stem);
+        const leaf=new THREE.Mesh(new THREE.SphereGeometry(0.3,6,4),mat(0x4f8a3a)); leaf.position.set(0.25,0.6,0); leaf.scale.set(1.6,0.3,0.7); g.add(leaf);
+        const petalCol=pick([0xff6f91,0xffd34e,0xff8a3d,0xb784ff,0xffffff,0xff5b5b]);
+        for(let i=0;i<6;i++){ const a=i/6*Math.PI*2; const p=new THREE.Mesh(new THREE.SphereGeometry(0.32,7,5),mat(petalCol));
+          p.position.set(Math.cos(a)*0.45,1.55,Math.sin(a)*0.45); p.scale.set(0.5,0.3,0.9); p.rotation.y=-a; g.add(p); }
+        const center=new THREE.Mesh(new THREE.SphereGeometry(0.26,8,6),mat(0xffd34e)); center.position.y=1.55; g.add(center); r=1.0;
+      } else if(type==='bush'){
+        const base=new THREE.Color(0x4f8a3a);
+        for(let i=0;i<5;i++){ const c=base.clone().offsetHSL(0,(rng()-0.5)*0.1,(rng()-0.45)*0.16);
+          const b=new THREE.Mesh(new THREE.IcosahedronGeometry(0.6+rng()*0.5,0),mat(c.getHex()));
+          b.position.set((rng()-0.5)*1.7,0.6+rng()*0.9,(rng()-0.5)*1.7); g.add(b); } r=1.7;
+      } else if(type==='rock'){
+        const rk=new THREE.Mesh(new THREE.DodecahedronGeometry(1.1+rng()*0.5,0),mat(0x8a8276));
+        rk.position.y=0.6; rk.scale.y=0.75; rk.rotation.set(rng(),rng(),rng()); g.add(rk); r=1.5;
+      } else {
+        const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.4,1.0,7),mat(0xf2ead2)); stem.position.y=0.5; g.add(stem);
+        const cap=new THREE.Mesh(new THREE.SphereGeometry(0.85,10,6,0,Math.PI*2,0,Math.PI/2),mat(0xc0392b)); cap.position.y=0.98; cap.scale.y=0.7; g.add(cap);
+        for(let i=0;i<4;i++){ const sp=new THREE.Mesh(new THREE.CircleGeometry(0.12,8),mat(0xffffff)); const a=rng()*6.28,rr=0.35+rng()*0.35;
+          sp.position.set(Math.cos(a)*rr,1.22,Math.sin(a)*rr); sp.rotation.x=-Math.PI/2.3; g.add(sp); } r=1.1;
+      }
+      break;
+    }
+    case 'tile': case 'carpet': {
+      const type=pick(['plate','apple','bread','cup','cake']);
+      if(type==='plate'){
+        const plate=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.4,0.18,20),mat(0xf2f2f5,{roughness:0.4})); plate.position.y=0.12; g.add(plate);
+        const rim=new THREE.Mesh(new THREE.TorusGeometry(1.45,0.12,8,20),mat(0xe6e6ea)); rim.position.y=0.22; rim.rotation.x=Math.PI/2; g.add(rim);
+        const food=new THREE.Mesh(new THREE.SphereGeometry(0.5,8,6),mat(pick([0xd84a3a,0x6fae3a,0xe0a52b]))); food.position.y=0.4; food.scale.y=0.7; g.add(food); r=1.6;
+      } else if(type==='apple'){
+        const a=new THREE.Mesh(new THREE.SphereGeometry(0.95,12,9),mat(pick([0xd83a3a,0x7ab83a]))); a.position.y=0.9; a.scale.set(1,0.92,1); g.add(a);
+        const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.4,4),mat(0x5a3a1a)); stem.position.y=1.7; g.add(stem);
+        const leaf=new THREE.Mesh(new THREE.SphereGeometry(0.2,6,4),mat(0x4f8a3a)); leaf.position.set(0.2,1.7,0); leaf.scale.set(1.4,0.2,0.7); g.add(leaf); r=1.0;
+      } else if(type==='bread'){
+        const loaf=new THREE.Mesh(new THREE.SphereGeometry(1.0,12,9),mat(0xc8923f)); loaf.position.y=0.7; loaf.scale.set(1.7,0.85,1.0); g.add(loaf); r=1.6;
+      } else if(type==='cup'){
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.55,1.3,16),mat(pick([0xffffff,0x4a93c4,0xd84a6a]))); body.position.y=0.65; g.add(body);
+        const handle=new THREE.Mesh(new THREE.TorusGeometry(0.4,0.1,8,14),mat(0xeeeeee)); handle.position.set(0.8,0.7,0); handle.rotation.y=Math.PI/2; g.add(handle); r=1.0;
+      } else {
+        const slice=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,1.0,16,1,false,0,Math.PI/2.2),mat(0xf2d6b3)); slice.position.y=0.55; g.add(slice);
+        const icing=new THREE.Mesh(new THREE.CylinderGeometry(1.32,1.32,0.25,16,1,false,0,Math.PI/2.2),mat(0xe87fa3)); icing.position.y=1.12; g.add(icing);
+        const cherry=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),mat(0xd8233a)); cherry.position.set(0.4,1.35,0.4); g.add(cherry); r=1.4;
+      }
+      break;
+    }
+    case 'wood': {
+      const type=pick(['jar','can','crate','sack']);
+      if(type==='jar'){
+        const jar=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,1.7,16),mat(0xbfe0e6,{roughness:0.2,transparent:true,opacity:0.7})); jar.position.y=0.85; g.add(jar);
+        const jam=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.7,1.1,16),mat(0xb83a5a)); jam.position.y=0.7; g.add(jam);
+        const lid=new THREE.Mesh(new THREE.CylinderGeometry(0.85,0.85,0.35,16),mat(0xb8762f,{metalness:0.3,roughness:0.4})); lid.position.y=1.85; g.add(lid); r=0.95;
+      } else if(type==='can'){
+        const can=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.7,1.6,16),mat(0xb9bcc2,{metalness:0.5,roughness:0.3})); can.position.y=0.8; g.add(can);
+        const label=new THREE.Mesh(new THREE.CylinderGeometry(0.72,0.72,0.9,16),mat(pick([0xd84a3a,0x3a78c4,0x3aa05a]))); label.position.y=0.8; g.add(label); r=0.85;
+      } else if(type==='crate'){
+        const box=new THREE.Mesh(new THREE.BoxGeometry(2.0,1.6,2.0),mat(0x9a6b3a)); box.position.y=0.8; g.add(box);
+        for(const yy of [-0.4,0.4]){ const sl=new THREE.Mesh(new THREE.BoxGeometry(2.05,0.18,2.05),mat(0x7a5230)); sl.position.y=0.8+yy; g.add(sl); } r=1.5;
+      } else {
+        const sack=new THREE.Mesh(new THREE.SphereGeometry(1.0,10,8),mat(0xcdb98c)); sack.position.y=0.9; sack.scale.set(1,1.2,1); g.add(sack);
+        const tie=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.5,0.4,8),mat(0xb09a6a)); tie.position.y=1.8; g.add(tie); r=1.1;
+      }
+      break;
+    }
+    default: {  // metal
+      const type=pick(['dish','sponge','cup','bottle']);
+      if(type==='dish'){
+        const dish=new THREE.Mesh(new THREE.CylinderGeometry(1.7,1.4,0.3,20),mat(0xd8dde2,{metalness:0.4,roughness:0.3})); dish.position.y=0.15; g.add(dish); r=1.7;
+      } else if(type==='sponge'){
+        const sp=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.8,1.2),mat(0xf2d23a)); sp.position.y=0.4; g.add(sp);
+        const scrub=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.4,1.2),mat(0x3a8a5a)); scrub.position.y=0.9; g.add(scrub); r=1.2;
+      } else if(type==='cup'){
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.55,1.4,16),mat(0x9fd0e6,{transparent:true,opacity:0.7,roughness:0.2})); body.position.y=0.7; g.add(body); r=0.85;
+      } else {
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.6,2.0,12),mat(pick([0x4a93c4,0x4ac47a,0xd84a6a]))); body.position.y=1.0; g.add(body);
+        const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.5,10),mat(0xffffff)); cap.position.y=2.2; g.add(cap); r=0.8;
+      }
+      break;
+    }
+  }
+  g.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+  g.userData.r=r;
+  return g;
+}
+
 // ---------- Build a level ----------
 function disposeGroup(grp){
   grp.traverse(o=>{ if(o.geometry) o.geometry.dispose();
@@ -347,52 +579,48 @@ function buildLevel(idx){
   disposeGroup(levelGroup);
   enemies = []; obstacles = [];
   const def = LEVELS[idx];
-  half = def.half;
+  half = def.half * ARENA_SCALE;
   const rng = mulberry32(def.seed);
 
-  // environment
-  scene.background = new THREE.Color(def.sky);
-  scene.fog = new THREE.Fog(def.fog, 70, 160);
-  hemi.color.set(def.sky); hemi.groundColor.set(def.wall);
+  // environment — white surround (no sky color showing past the floor)
+  scene.background = new THREE.Color(0xffffff);
+  scene.fog = new THREE.Fog(0xffffff, 80, 180);
+  hemi.color.set(0xffffff); hemi.groundColor.set(def.wall);
 
   // floor + optional tile grid
   const size = half*2;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size,size), mat(def.ground,{roughness:0.95}));
+  const floorSize = size + 120;   // extra ground so there are no visible limits
+  const { texture:groundTex, worldPerTile } = makeGroundTexture(def);
+  groundTex.repeat.set(floorSize/worldPerTile, floorSize/worldPerTile);
+  const floorMat = mat(0xffffff,{roughness:0.95, map:groundTex});
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize,floorSize), floorMat);
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; levelGroup.add(floor);
   if(def.grid){
     const gh=new THREE.GridHelper(size, Math.round(size/4), def.accent, def.accent);
     gh.position.y=0.02; gh.material.opacity=0.22; gh.material.transparent=true; levelGroup.add(gh);
   }
-  addBorder(def.wall);
+  // no border walls — the arena has no hard limits
 
-  // start (front edge) and hidden sugar (back area)
-  startWorld.set(0, 0, half-4);
+  // start (toward center) and hidden sugar (back area)
+  startWorld.set(0, 0, half*0.3);
   const sugarPos = new THREE.Vector3((rng()*2-1)*(half-5), 0, -(half-6)+rng()*3);
 
   // obstacles — sparse furniture/cover, generously spaced so there's room to dodge
+  const obsTarget = Math.round(def.obstacles * ARENA_SCALE * ARENA_SCALE);  // keep density as arena grows
   let tries=0;
-  while(obstacles.length < def.obstacles && tries < 500){
+  while(obstacles.length < obsTarget && tries < 1500){
     tries++;
     const x=(rng()*2-1)*(half-4), z=(rng()*2-1)*(half-4);
     if(dist2D(x,z,startWorld.x,startWorld.z) < 8) continue;       // keep spawn clear
     if(dist2D(x,z,sugarPos.x,sugarPos.z) < 5) continue;          // don't bury sugar fully
     if(obstacles.some(o=>dist2D(o.x,o.z,x,z) < 9)) continue;     // wide lanes between props
-    const shape = rng()<0.45 ? 'cyl' : 'box';
-    const o = { x, z, shape };
-    const h = 1.4 + rng()*1.6;
-    let meshGeo, meshY=h/2;
-    if(shape==='cyl'){
-      o.r = 1.4 + rng()*1.1;
-      meshGeo = new THREE.CylinderGeometry(o.r, o.r*1.05, h, 7);
-    } else {
-      o.hw = 1.6 + rng()*1.8; o.hd = 1.6 + rng()*1.8;
-      meshGeo = new THREE.BoxGeometry(o.hw*2, h, o.hd*2);
-    }
-    const shade = new THREE.Color(def.wall).offsetHSL(0,(rng()-0.5)*0.04,(rng()-0.3)*0.12);
-    const m = new THREE.Mesh(meshGeo, mat(shade.getHex()));
-    m.position.set(x, meshY, z); m.castShadow=true; m.receiveShadow=true; levelGroup.add(m);
-    obstacles.push(o);
+    const prop = makeThemedObstacle(def, rng);
+    prop.position.set(x, 0, z); prop.rotation.y = rng()*Math.PI*2; levelGroup.add(prop);
+    obstacles.push({ x, z, shape:'cyl', r:prop.userData.r });
   }
+
+  // scattered decorative details (own rng — doesn't shift enemy layout)
+  scatterDecals(def, mulberry32(def.seed ^ 0x5151));
 
   // sugar
   sugar = makeSugar(); sugar.position.copy(sugarPos); levelGroup.add(sugar); sugar.pos = sugarPos.clone();
@@ -403,7 +631,7 @@ function buildLevel(idx){
       let pos=null;
       for(let t=0;t<200;t++){
         const x=(rng()*2-1)*(half-4), z=(rng()*2-1)*(half-5);
-        if(dist2D(x,z,startWorld.x,startWorld.z) < half*0.8) continue;  // far from spawn
+        if(dist2D(x,z,startWorld.x,startWorld.z) < 12) continue;        // not on top of spawn
         if(dist2D(x,z,sugarPos.x,sugarPos.z) < 5) continue;
         if(hitsSolid(x,z,1.6)) continue;
         if(enemies.some(e=>dist2D(e.pos.x,e.pos.z,x,z) < 9)) continue;   // spread enemies out
@@ -419,15 +647,17 @@ function buildLevel(idx){
   }
 
   // player
-  if(!player) player={ group:makeAnt(0x23232a), pos:new THREE.Vector3(), vel:new THREE.Vector3(), facing:0, radius:0.7 };
+  if(!player){ const ant=makeAnt(0x23232a); ant.scale.setScalar(0.38);   // smaller, nimbler ant
+    player={ group:ant, pos:new THREE.Vector3(), vel:new THREE.Vector3(), facing:0, radius:0.28 }; }
   scene.add(player.group);
   player.pos.copy(startWorld); player.vel.set(0,0,0); player.facing=0;
   clickTarget=null;
   syncCamera(true);
 
-  levelTime = def.timer || 0;
+  levelTimerMax = def.timer ? Math.round(def.timer * ARENA_SCALE) : 0;   // more time for bigger maps
+  levelTime = levelTimerMax;
   hudLevelName.textContent = def.name;
-  hudLevelSub.textContent = def.sub;
+  hudLevelSub.textContent = `Level ${idx+1} of ${LEVELS.length}`;
   hudTimer.style.display = def.timer ? 'block' : 'none';
   invuln = 1.0;
   updateHud();
@@ -485,10 +715,23 @@ function updatePlayer(dt){
   const k=Math.min(1,ACCEL*dt);
   player.vel.x+=(desX-player.vel.x)*k;
   player.vel.z+=(desZ-player.vel.z)*k;
+  // soft "too far from the sugar" rubber-band when wandering past the arena
+  if(sugar){
+    const ox=Math.max(0,Math.abs(player.pos.x)-half), oz=Math.max(0,Math.abs(player.pos.z)-half);
+    const outside=Math.hypot(ox,oz);
+    if(outside>2){
+      const kk=Math.min(1,(outside-2)/16);                 // 0→1 over 16 units past the edge
+      const bx=sugar.pos.x-player.pos.x, bz=sugar.pos.z-player.pos.z, bl=Math.hypot(bx,bz)||1;
+      player.vel.x+=bx/bl*kk*130*dt; player.vel.z+=bz/bl*kk*130*dt;  // pull back toward the sugar
+    }
+    const far=outside>6;
+    if(far && !player.wasFar) toast('↩️ Too far from the sugar!');
+    player.wasFar=far;
+  }
   // move with wall-sliding
   const mvx=player.vel.x*dt, mvz=player.vel.z*dt;
-  if(!hitsSolid(player.pos.x+mvx, player.pos.z, player.radius)) player.pos.x+=mvx; else player.vel.x*=0.3;
-  if(!hitsSolid(player.pos.x, player.pos.z+mvz, player.radius)) player.pos.z+=mvz; else player.vel.z*=0.3;
+  if(!hitsSolid(player.pos.x+mvx, player.pos.z, player.radius, true)) player.pos.x+=mvx; else player.vel.x*=0.3;
+  if(!hitsSolid(player.pos.x, player.pos.z+mvz, player.radius, true)) player.pos.z+=mvz; else player.vel.z*=0.3;
 
   const sp=Math.hypot(player.vel.x,player.vel.z), moving=sp>0.6;
   if(moving){ const tf=Math.atan2(player.vel.x,player.vel.z);
@@ -507,14 +750,17 @@ function updateEnemies(dt){
       e.group.rotation.y+=dt*0.4; continue;
     }
     const dP=dist2D(e.pos.x,e.pos.z,player.pos.x,player.pos.z);
-    let tx,tz;
-    if(e.behavior==='chase' && dP<DETECT_R && invuln<=0){ tx=player.pos.x; tz=player.pos.z; e.roam=null; }
+    let tx,tz, chasing=false;
+    if(e.behavior==='chase' && dP<DETECT_R && invuln<=0){ tx=player.pos.x; tz=player.pos.z; e.roam=null; chasing=true; }
     else { if(!e.roam || dist2D(e.pos.x,e.pos.z,e.roam.x,e.roam.z)<1.6) e.roam=freePoint(Math.random);
            tx=e.roam.x; tz=e.roam.z; }
     let dx=tx-e.pos.x, dz=tz-e.pos.z; const len=Math.hypot(dx,dz)||1; dx/=len; dz/=len;
+    // chasers may leave the arena to follow; any enemy already outside may re-enter freely
+    const eOut=Math.abs(e.pos.x)>half-e.rad || Math.abs(e.pos.z)>half-e.rad;
+    const free=chasing||eOut;
     const step=e.speed*dt; let moved=false;
-    if(!hitsSolid(e.pos.x+dx*step, e.pos.z, e.rad)){ e.pos.x+=dx*step; moved=true; }
-    if(!hitsSolid(e.pos.x, e.pos.z+dz*step, e.rad)){ e.pos.z+=dz*step; moved=true; }
+    if(!hitsSolid(e.pos.x+dx*step, e.pos.z, e.rad, false, free)){ e.pos.x+=dx*step; moved=true; }
+    if(!hitsSolid(e.pos.x, e.pos.z+dz*step, e.rad, false, free)){ e.pos.z+=dz*step; moved=true; }
     if(!moved) e.roam=freePoint(Math.random);   // sidestep around cover
     if(moved){ const tf=Math.atan2(dx,dz); e.facing=lerpAngle(e.facing,tf,Math.min(1,9*dt)); e.group.rotation.y=e.facing; }
     e.group.position.set(e.pos.x, Math.abs(Math.sin(performance.now()*0.01+e.phase))*0.05, e.pos.z);
@@ -533,7 +779,7 @@ function loseLife(reason){
   toast(reason||'−1 ant! 💔'); invuln=1.6;
   player.pos.copy(startWorld); player.vel.set(0,0,0); player.facing=0; clickTarget=null;
   for(const e of enemies){ e.roam=null; }    // give chasers a moment to reset toward roam
-  const def=LEVELS[levelIndex]; if(def.timer) levelTime=def.timer;
+  const def=LEVELS[levelIndex]; if(def.timer) levelTime=levelTimerMax;
 }
 function checkSugar(){
   if(!sugar) return;
@@ -555,7 +801,7 @@ function gameOver(){ state=STATE.OVER;
   overMsg.textContent=`You reached Level ${levelIndex+1} — ${LEVELS[levelIndex].name}. The colony is gone.`;
   beep(90,0.5,'sawtooth'); showScreen(overScreen); }
 function winGame(){ state=STATE.WIN;
-  winMsg.textContent=`You gathered all 5 pieces of sugar and finished with ${lives} ants. Sweet!`;
+  winMsg.textContent=`You gathered all ${LEVELS.length} pieces of sugar and finished with ${lives} ants. Sweet!`;
   beep(660,0.1); setTimeout(()=>beep(880,0.1),110); setTimeout(()=>beep(1100,0.2),230);
   showScreen(winScreen); }
 
@@ -565,6 +811,7 @@ const hudLevelSub=document.getElementById('levelSub');
 const hudLives=document.getElementById('lives');
 const hudTimer=document.getElementById('timer');
 const hudProx=document.getElementById('prox');
+const needleEl=document.getElementById('needle');
 const toastEl=document.getElementById('toast');
 const titleScreen=document.getElementById('titleScreen');
 const levelScreen=document.getElementById('levelScreen');
@@ -588,8 +835,12 @@ document.getElementById('playAgainBtn').onclick=startGame;
 
 function updateProximity(){
   if(!sugar) return;
-  const d=dist2D(sugar.pos.x,sugar.pos.z,player.pos.x,player.pos.z);
+  const dx=sugar.pos.x-player.pos.x, dz=sugar.pos.z-player.pos.z;
+  const d=Math.hypot(dx,dz);
   hudProx.textContent = d<8?'🔥 Burning hot!' : d<16?'🌤️ Warm' : d<28?'🧭 Getting closer' : '❄️ Cold';
+  // needle: screen-up = world -z (away from camera), screen-right = world +x
+  const deg=Math.atan2(dx,-dz)*180/Math.PI;
+  needleEl.style.transform=`translate(-50%,-100%) rotate(${deg}deg)`;
 }
 
 // ---------- Audio ----------
