@@ -10,6 +10,7 @@
     onSelectMode(m) { ctx.selectedMode = m; UI.renderHome(ctx); },
     onStart: startLesson,
     onArcade: startArcade,
+    onIdiomLesson: openIdiomLesson,
     onQuit: goHome,
     onAnswer: handleAnswer,
     onAgain: startLesson,
@@ -20,6 +21,11 @@
     window.speechSynthesis && window.speechSynthesis.cancel();
     Arcade.start({ hsk: ctx.selectedHsk });
     UI.renderArcade(ctx);
+  }
+
+  function openIdiomLesson() {
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    UI.renderIdiomLesson(ctx);
   }
 
   function goHome() {
