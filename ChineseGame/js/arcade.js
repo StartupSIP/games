@@ -10,8 +10,10 @@
 (function () {
   const DATA = window.LESSON_DATA;
 
-  // single-tap modes only, so the timer stays fair and fast
-  const WORD_MODES = ["listen-match", "char-recognition", "tone-trainer"];
+  // single-tap modes only, so the timer stays fair and fast.
+  // Weighted: meaning/recognition dominate, tone questions are now rare
+  // (one slot in five) so the rush feels less like a tone drill.
+  const WORD_MODES = ["listen-match", "listen-match", "char-recognition", "char-recognition", "tone-trainer"];
   const BOSS_MODE = "phrase-idiom";
 
   const WORD_TIME = 8000;   // ms
@@ -20,7 +22,7 @@
   const MATCH_TIME = 20000;    // matching a small board
   const MATCH_PAIRS = 3;       // pairs per arcade match challenge
   const START_LIVES = 3;
-  const BOSS_EVERY = 5;     // a boss after this many correct answers
+  const BOSS_EVERY = 3;     // a 成语/phrase boss after this many correct answers (more chengyu!)
   const ROUND_LENGTH = 10;  // a round is this many questions (then you win the round)
   const BASE = 100;
 
@@ -33,7 +35,11 @@
     const hsk = opts && opts.hsk ? opts.hsk : "all";
     wordPool = DATA.filter((d) => d.type === "word" && (hsk === "all" || d.hsk === hsk));
     if (wordPool.length < 4) wordPool = DATA.filter((d) => d.type === "word"); // safety
-    bossPool = DATA.filter((d) => d.type === "phrase" || d.type === "idiom");
+    // Boss rounds favour 成语 (idioms); fall back to phrases only if too few.
+    const idioms = DATA.filter((d) => d.type === "idiom");
+    bossPool = idioms.length >= 4
+      ? idioms
+      : DATA.filter((d) => d.type === "phrase" || d.type === "idiom");
     sentencePool = DATA.filter((d) => d.hanzi.length >= 2 && (hsk === "all" || d.hsk === hsk));
     if (sentencePool.length < 1) sentencePool = DATA.filter((d) => d.hanzi.length >= 2);
 

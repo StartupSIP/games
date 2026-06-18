@@ -4,7 +4,7 @@
  */
 (function () {
   const root = () => document.getElementById("app");
-  const APP_VERSION = "v13"; // shown in the footer so we can confirm the cache is fresh
+  const APP_VERSION = "v17"; // shown in the footer so we can confirm the cache is fresh
 
   const BADGES = {
     "first-steps": { icon: "🐣", name: "First Steps", desc: "Answered your first question" },
@@ -126,11 +126,9 @@
 
         <div class="hero">
           ${mascot("happy", "你好! Let's play!")}
-          <div class="hero-btns">
-            <button class="testsound" id="testSound">🔊 Test voice</button>
-            <button class="soundcheck" id="soundCheck">🔧 Sound check</button>
-          </div>
         </div>
+
+        ${featuredIdiomCard()}
 
         <h2 class="section-title">Choose a level</h2>
         <div class="hsk-grid">${levelCards}</div>
@@ -145,8 +143,8 @@
 
         <details class="practice">
           <summary>🎯 Practice a specific skill</summary>
+          <p class="hint practice-hint">Tap a skill to start</p>
           <div class="mode-list">${modeButtons}</div>
-          <button class="cta ghost" id="startBtn">Start practice →</button>
         </details>
 
         ${shopSection()}
@@ -154,14 +152,21 @@
         <h2 class="section-title">Badges</h2>
         <div class="badge-shelf">${badgeShelf}</div>
 
-        <footer class="foot">学 Play ${APP_VERSION} · audio-first · spaced repetition</footer>
+        <footer class="foot">
+          <button class="foot-link" id="soundCheck">🔧 Sound check</button>
+          <div class="foot-meta">学 Play ${APP_VERSION} · audio-first · spaced repetition</div>
+        </footer>
       </div>`;
 
     root().querySelectorAll(".hsk-card").forEach((b) =>
       b.addEventListener("click", () => ctx.onSelectHsk(+b.dataset.hsk)));
-    root().querySelectorAll(".mode-btn").forEach((b) =>
-      b.addEventListener("click", () => ctx.onSelectMode(b.dataset.mode)));
-    root().querySelector("#startBtn").addEventListener("click", ctx.onStart);
+    // Practice skills: a single tap selects the skill and starts it right away.
+    root().querySelectorAll(".mode-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        ctx.selectedMode = b.dataset.mode;
+        ctx.onStart();
+      });
+    });
     root().querySelector("#arcadeBtn").addEventListener("click", ctx.onArcade);
     root().querySelectorAll("[data-claim]").forEach((b) =>
       b.addEventListener("click", () => {
@@ -186,21 +191,29 @@
         renderHome(ctx);
         if (wasOpen) { const sh = root().querySelector(".shop"); if (sh) sh.open = true; }
       }));
+    // Sound check (incl. the voice test) now lives discreetly in the footer —
+    // hidden from the main play surface, but still fully functional.
     const scBtn = root().querySelector("#soundCheck");
     if (scBtn) scBtn.addEventListener("click", () => { Audio2.unlock(); openSoundCheck(); });
-    const ts = root().querySelector("#testSound");
-    if (ts) ts.addEventListener("click", () => {
-      Audio2.unlock(); SFX.unlock();
-      const s = Audio2.status();
-      if (!s.supported) { setMascot("sad", "No speech support"); return; }
-      if (!Audio2.hasVoice()) { setMascot("sad", "No Chinese voice — see README"); return; }
-      setMascot("neutral", "Speaking…");
-      // speak synchronously inside this click so Safari allows it
-      Audio2.speak("你好", {
-        onstart: () => setMascot("cheer", "你好! ✓ (" + (s.voiceName || "zh") + ")"),
-        onerror: (e) => setMascot("sad", "Speech blocked: " + ((e && e.error) || "error")),
-      });
-    });
+    const idiomBtn = root().querySelector("#idiomBtn");
+    if (idiomBtn) idiomBtn.addEventListener("click", ctx.onIdiomLesson);
+  }
+
+  // Home card that opens the interactive "成语 of the Day" lesson.
+  function featuredIdiomCard() {
+    const it = window.FEATURED_IDIOM;
+    if (!it) return "";
+    return `
+      <button class="idiom-cta" id="idiomBtn">
+        <span class="idiom-emoji">${it.emoji || "📜"}</span>
+        <span class="idiom-cta-text">
+          <b>📜 成语 of the Day</b>
+          <span class="idiom-zh">${esc(it.hanzi)}</span>
+          <span class="idiom-py">${Pinyin.colorize(it.pinyin, it.toneNums)}</span>
+          <small>${esc(it.en)} · tap to learn</small>
+        </span>
+        <span class="idiom-go">→</span>
+      </button>`;
   }
 
   function shopSection() {
@@ -303,14 +316,25 @@
   function renderQuestionBody(q) {
     const m = q.mode;
 
-    if (m === "listen-match" || m === "phrase-idiom") {
+    if (m === "listen-match") {
+      return `
+        <div class="prompt audio-prompt">
+          <button class="repeat-btn" data-play="${esc(q.item.hanzi)}">🔁 Repeat</button>
+          <p class="hint">Listen and pick the meaning</p>
+        </div>
+        ${choiceGrid(q.choices, "meaning-zh")}
+        ${hintBlock(q)}`;
+    }
+
+    if (m === "phrase-idiom") {
       return `
         <div class="prompt audio-prompt">
           <button class="bigplay" data-play="${esc(q.item.hanzi)}">🔊</button>
           <button class="slow" data-slow="${esc(q.item.hanzi)}">🐢 slower</button>
           <p class="hint">Listen and pick the meaning</p>
         </div>
-        ${choiceGrid(q.choices, "meaning")}`;
+        ${choiceGrid(q.choices, "meaning")}
+        ${hintBlock(q)}`;
     }
 
     if (m === "char-recognition") {
@@ -320,7 +344,8 @@
           <button class="bigplay small" data-play="${esc(q.item.hanzi)}">🔊</button>
           <p class="hint">What does this mean?</p>
         </div>
-        ${choiceGrid(q.choices, "meaning")}`;
+        ${choiceGrid(q.choices, "meaning")}
+        ${hintBlock(q)}`;
     }
 
     if (m === "tone-trainer") {
@@ -330,7 +355,8 @@
           <button class="slow" data-slow="${esc(q.item.hanzi)}">🐢 slower</button>
           <p class="hint">How many tones, in what order?</p>
         </div>
-        ${choiceGrid(q.choices, "tone")}`;
+        ${choiceGrid(q.choices, "tone")}
+        ${hintBlock(q)}`;
     }
 
     if (m === "meaning-sound") {
@@ -364,7 +390,9 @@
       const leftOrder = SRS.shuffle(items.map((_, i) => i));
       const rightOrder = SRS.shuffle(items.map((_, i) => i));
       const lt = (i) => `<button class="mt left" data-pair="${i}">
-        <span class="mt-hanzi">${esc(items[i].hanzi)}</span><span class="mt-spk">🔊</span></button>`;
+        <span class="mt-word"><span class="mt-hanzi">${esc(items[i].hanzi)}</span>
+          <span class="mt-py">${Pinyin.colorize(items[i].pinyin, items[i].toneNums)}</span></span>
+        <span class="mt-spk">🔊</span></button>`;
       const rt = (i) => `<button class="mt right" data-pair="${i}">
         ${items[i].emoji ? `<span class="c-emoji">${items[i].emoji}</span>` : ""}<span>${esc(items[i].en)}</span></button>`;
       return `
@@ -384,6 +412,12 @@
           ${c.emoji ? `<span class="c-emoji">${c.emoji}</span>` : ""}
           <span class="c-text">${esc(c.label)}</span></button>`;
       }
+      if (kind === "meaning-zh") {
+        return `<button class="choice choice-zh" data-i="${i}">
+          ${c.emoji ? `<span class="c-emoji">${c.emoji}</span>` : ""}
+          <span class="c-zh">${esc(c.hanzi)}</span>
+          <span class="c-text">${esc(c.label)}</span></button>`;
+      }
       if (kind === "tone") {
         return `<button class="choice tone-choice" data-i="${i}">
           <span class="c-text">${esc(c.label)}</span></button>`;
@@ -397,12 +431,77 @@
     return `<div class="choices ${kind}">${tiles}</div>`;
   }
 
+  /* ---------- progressive hints ----------
+     First tap reveals the Chinese characters, second tap the pinyin. Only
+     offered on modes where the word is hidden (audio / recognition), and never
+     where it would simply hand over the answer. */
+  function hintStages(q) {
+    const it = q.item;
+    if (q.mode === "listen-match") {
+      // characters already sit next to each choice, so the hint reveals pinyin
+      return [{ tag: "拼音", html: Pinyin.colorize(it.pinyin, it.toneNums) }];
+    }
+    if (q.mode === "phrase-idiom") {
+      return [
+        { tag: "汉字", html: `<span class="hint-hz">${esc(it.hanzi)}</span>` },
+        { tag: "拼音", html: Pinyin.colorize(it.pinyin, it.toneNums) },
+      ];
+    }
+    if (q.mode === "tone-trainer") {
+      // pinyin would give the tones away, so only reveal the characters
+      return [{ tag: "汉字", html: `<span class="hint-hz">${esc(it.hanzi)}</span>` }];
+    }
+    if (q.mode === "char-recognition") {
+      // characters are already on screen — go straight to pinyin
+      return [{ tag: "拼音", html: Pinyin.colorize(it.pinyin, it.toneNums) }];
+    }
+    return [];
+  }
+
+  function hintBlock(q) {
+    if (!hintStages(q).length) return "";
+    return `
+      <div class="hint-zone">
+        <button class="hint-btn" id="hintBtn">💡 Hint</button>
+        <div class="hint-reveal" id="hintReveal"></div>
+      </div>`;
+  }
+
+  function wireHint(q) {
+    const btn = root().querySelector("#hintBtn");
+    if (!btn) return;
+    const reveal = root().querySelector("#hintReveal");
+    const stages = hintStages(q);
+    let shown = 0;
+    const labels = stages.length > 1
+      ? ["💡 Show the word", "💡 Show pinyin"]
+      : ["💡 Hint"];
+    btn.textContent = labels[0];
+    btn.addEventListener("click", () => {
+      if (shown >= stages.length) return;
+      const stage = stages[shown];
+      SFX.tap();
+      const row = document.createElement("div");
+      row.className = "hint-row";
+      row.innerHTML = `<small>${stage.tag}</small> ${stage.html}`;
+      reveal.appendChild(row);
+      shown += 1;
+      if (shown >= stages.length) {
+        btn.disabled = true;
+        btn.textContent = "💡 No more hints";
+      } else {
+        btn.textContent = labels[shown] || "💡 Hint";
+      }
+    });
+  }
+
   function wireQuestion(q, ctx) {
     // play buttons — pulse + speak
     root().querySelectorAll("[data-play]").forEach((b) =>
       b.addEventListener("click", () => { pulse(b); Audio2.speak(b.dataset.play); }));
     root().querySelectorAll("[data-slow]").forEach((b) =>
       b.addEventListener("click", () => Audio2.speak(b.dataset.slow, { rate: 0.55 })));
+    wireHint(q);
 
     if (q.mode === "sentence") { wireSentence(q, ctx); return; }
     if (q.mode === "match") { wireArcadeMatch(q, ctx); return; }
@@ -963,7 +1062,9 @@
     const leftTileHtml = (i) => {
       const it = items[i];
       return `<button class="mt left" data-pair="${i}">
-        <span class="mt-hanzi">${esc(it.hanzi)}</span><span class="mt-spk">🔊</span></button>`;
+        <span class="mt-word"><span class="mt-hanzi">${esc(it.hanzi)}</span>
+          <span class="mt-py">${Pinyin.colorize(it.pinyin, it.toneNums)}</span></span>
+        <span class="mt-spk">🔊</span></button>`;
     };
     const rightTileHtml = (i) => {
       const it = items[i];
@@ -1105,6 +1206,69 @@
     }
   }
 
+  /* ---------------- 成语 of the Day (interactive mini-lesson) ---------------- */
+  function renderIdiomLesson(ctx) {
+    const it = window.FEATURED_IDIOM;
+    if (!it) return renderHome(ctx);
+    const chars = (it.chars && it.chars.length)
+      ? it.chars
+      : it.hanzi.split("").map((z) => ({ z, p: "", m: "" }));
+
+    const charTiles = chars.map((c, i) => `
+      <button class="idiom-char" data-ci="${i}">
+        <span class="ic-z">${esc(c.z)}</span>
+        ${c.p ? `<span class="ic-p">${esc(c.p)}</span>` : ""}
+      </button>`).join("");
+
+    root().innerHTML = `
+      <div class="lesson idiom-lesson">
+        <div class="lesson-top">
+          <button class="quit" id="quitBtn" title="Back home">✕</button>
+          <div class="il-tag">📜 成语 · idiom of the day</div>
+        </div>
+        ${mascot("happy", "学一个成语!")}
+        <div class="qcard il-card">
+          <div class="il-hanzi">${esc(it.hanzi)}</div>
+          <div class="il-pinyin">${Pinyin.colorize(it.pinyin, it.toneNums)}</div>
+          <button class="cta il-play" id="ilPlay">🔊 Hear the whole idiom</button>
+          <p class="hint">Tap each character to hear it</p>
+          <div class="idiom-chars">${charTiles}</div>
+          <div class="il-charmean" id="ilCharMean">Tap a character above ☝️</div>
+          <div class="il-meaning">means: <b>${esc(it.en)}</b></div>
+          ${it.literal ? `<div class="il-literal">literally: ${esc(it.literal)}</div>` : ""}
+          ${it.note ? `<div class="il-note">💡 ${esc(it.note)}</div>` : ""}
+        </div>
+        <div class="result-actions">
+          <button class="cta" id="ilPractice">Practice idioms →</button>
+          <button class="cta ghost" id="ilDone">Got it! 👍</button>
+        </div>
+      </div>`;
+
+    root().querySelector("#quitBtn").addEventListener("click", ctx.onHome);
+    root().querySelector("#ilDone").addEventListener("click", ctx.onHome);
+    root().querySelector("#ilPlay").addEventListener("click", () => Audio2.speak(it.hanzi));
+    root().querySelector("#ilPractice").addEventListener("click", () => {
+      ctx.selectedMode = "phrase-idiom";
+      ctx.onStart();
+    });
+
+    const meanEl = root().querySelector("#ilCharMean");
+    root().querySelectorAll(".idiom-char").forEach((b) =>
+      b.addEventListener("click", () => {
+        const c = chars[+b.dataset.ci];
+        SFX.tap();
+        Audio2.speak(c.z);
+        pop(b);
+        root().querySelectorAll(".idiom-char").forEach((x) => x.classList.remove("sel"));
+        b.classList.add("sel");
+        if (meanEl) {
+          meanEl.innerHTML = `<b>${esc(c.z)}</b>${c.p ? ` <span class="muted">${esc(c.p)}</span>` : ""}${c.m ? ` — ${esc(c.m)}` : ""}`;
+        }
+      }));
+
+    setTimeout(() => Audio2.speak(it.hanzi), 350);
+  }
+
   /* ---------------- confetti ---------------- */
   function confetti() {
     const layer = document.createElement("div");
@@ -1123,5 +1287,5 @@
     setTimeout(() => layer.remove(), 3200);
   }
 
-  window.UI = { renderHome, renderLesson, showFeedback, renderResult, renderArcade, renderMatch, BADGES };
+  window.UI = { renderHome, renderLesson, showFeedback, renderResult, renderArcade, renderMatch, renderIdiomLesson, BADGES };
 })();

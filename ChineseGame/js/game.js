@@ -127,8 +127,10 @@
     if (mode === "listen-match" || mode === "char-recognition" || mode === "phrase-idiom") {
       const distractors = pickDistractors(item, pool, 3, (d) => d.en);
       const choices = SRS.shuffle([
-        { label: item.en, emoji: item.emoji, correct: true },
-        ...distractors.map((d) => ({ label: d.en, emoji: d.emoji, correct: false })),
+        { label: item.en, emoji: item.emoji, hanzi: item.hanzi, pinyin: item.pinyin, toneNums: item.toneNums, correct: true },
+        ...distractors.map((d) => ({
+          label: d.en, emoji: d.emoji, hanzi: d.hanzi, pinyin: d.pinyin, toneNums: d.toneNums, correct: false,
+        })),
       ]);
       return { mode, item, choices };
     }

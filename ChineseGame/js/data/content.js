@@ -143,4 +143,22 @@ window.LESSON_DATA = [
   { hanzi: "一帆风顺", pinyin: "yì fān fēng shùn", toneNums: [4, 1, 1, 4], en: "Smooth sailing", emoji: "⛵", hsk: 5, type: "idiom", theme: "idioms" },
   { hanzi: "全力以赴", pinyin: "quán lì yǐ fù", toneNums: [2, 4, 3, 4], en: "Give it your all", emoji: "🔥", hsk: 6, type: "idiom", theme: "idioms" },
   { hanzi: "脚踏实地", pinyin: "jiǎo tà shí dì", toneNums: [3, 4, 2, 4], en: "Down-to-earth, grounded", emoji: "🦶", hsk: 6, type: "idiom", theme: "idioms" },
+
+  /* Featured "成语 of the Day" — carries an extra per-character breakdown
+     (chars / literal / note) used by the interactive idiom lesson. */
+  {
+    hanzi: "熟能生巧", pinyin: "shú néng shēng qiǎo", toneNums: [2, 2, 1, 3],
+    en: "Practice makes perfect", emoji: "🛠️", hsk: 5, type: "idiom", theme: "idioms",
+    literal: "familiar → can → produce → skill",
+    note: "Do something often enough and skill is born of it — the perfect motto for learning Chinese!",
+    chars: [
+      { z: "熟", p: "shú", m: "familiar, well-practised" },
+      { z: "能", p: "néng", m: "to be able to" },
+      { z: "生", p: "shēng", m: "to produce, give rise to" },
+      { z: "巧", p: "qiǎo", m: "skill, cleverness" },
+    ],
+  },
 ];
+
+// The idiom shown in the home "成语 of the Day" lesson card.
+window.FEATURED_IDIOM = window.LESSON_DATA.find((d) => d.hanzi === "熟能生巧");

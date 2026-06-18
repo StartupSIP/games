@@ -436,3 +436,84 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   .bighanzi { font-size: 68px; }
   .hero { flex-direction: column; }
 }
+
+/* ---------- footer sound-check link (audio diagnostics, tucked away) ---------- */
+.muted { color: var(--muted); }
+.foot-link {
+  display: inline-block; color: var(--muted); font-size: 12px; font-weight: 700;
+  border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; margin-bottom: 8px;
+}
+.foot-link:active { transform: translateY(1px); }
+.foot-meta { color: var(--muted); }
+
+/* ---------- 成语 of the Day card (home) ---------- */
+.idiom-cta {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: linear-gradient(135deg, #fff, #fff3e0);
+  border: 2px solid var(--orange); border-radius: 18px; padding: 12px 14px; margin: 14px 0 4px;
+  box-shadow: var(--shadow); transition: transform .08s;
+}
+.idiom-cta:active { transform: translateY(2px); box-shadow: none; }
+.idiom-emoji { font-size: 36px; line-height: 1; }
+.idiom-cta-text { display: flex; flex-direction: column; flex: 1; gap: 1px; }
+.idiom-cta-text b { font-size: 13px; color: var(--orange); text-transform: uppercase; letter-spacing: .03em; }
+.idiom-zh { font-size: 26px; font-weight: 800; color: var(--ink); }
+.idiom-cta-text small { color: var(--muted); }
+.idiom-go { font-size: 24px; font-weight: 900; color: var(--orange); }
+
+/* ---------- progressive hint ---------- */
+.hint-zone { margin-top: 14px; text-align: center; }
+.hint-btn {
+  color: var(--orange); font-weight: 800; font-size: 14px;
+  border: 2px dashed #ffcf8a; border-radius: 12px; padding: 8px 14px; background: #fff8ee;
+}
+.hint-btn:active { transform: translateY(1px); }
+.hint-btn:disabled { opacity: .55; border-style: solid; }
+.hint-reveal { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.hint-row { font-size: 20px; }
+.hint-row small { display: inline-block; font-size: 11px; color: var(--muted); margin-right: 6px; vertical-align: middle; }
+.hint-hz { font-size: 26px; font-weight: 800; }
+
+/* ---------- 成语 of the Day lesson ---------- */
+.il-tag { flex: 1; text-align: center; font-weight: 800; color: var(--orange); font-size: 14px; }
+.il-card { text-align: center; }
+.il-hanzi { font-size: 56px; font-weight: 800; letter-spacing: 4px; line-height: 1.1; }
+.il-pinyin { font-size: 22px; margin: 6px 0 14px; }
+.il-play { width: auto; display: inline-block; padding: 10px 18px; font-size: 15px; margin: 0 auto 4px; }
+.idiom-chars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+.idiom-char {
+  background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 10px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; box-shadow: var(--shadow);
+  transition: transform .08s;
+}
+.idiom-char:active { transform: translateY(2px); box-shadow: none; }
+.idiom-char.sel { border-color: var(--orange); background: #fff3e0; }
+.ic-z { font-size: 30px; font-weight: 800; }
+.ic-p { font-size: 12px; color: var(--muted); }
+.il-charmean { min-height: 22px; font-size: 16px; color: var(--ink); margin: 6px 0 12px; }
+.il-meaning { font-size: 17px; margin-top: 4px; }
+.il-literal { color: var(--muted); font-size: 14px; margin-top: 4px; font-style: italic; }
+.il-note {
+  background: #fff8ee; border: 1px solid #ffe0b3; border-radius: 12px;
+  padding: 10px 12px; margin-top: 12px; font-size: 14px; color: #7a5b00; text-align: left;
+}
+.idiom-chars + .il-charmean { /* keep spacing tidy */ }
+
+/* ---------- pinyin under characters (idiom card + match tiles) ---------- */
+.idiom-py { font-size: 14px; font-weight: 700; margin: 1px 0; }
+.mt-word { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mt-py { font-size: 12px; font-weight: 700; line-height: 1; }
+
+/* ---------- listen & match: repeat button + bilingual choices ---------- */
+.repeat-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin: 4px auto 0;
+  padding: 12px 22px; font-size: 17px; font-weight: 800; color: #fff;
+  background: var(--blue); border-radius: 999px; box-shadow: 0 4px 0 #1591ce;
+  transition: transform .08s;
+}
+.repeat-btn:active { transform: translateY(3px); box-shadow: none; }
+.choice-zh { flex-wrap: wrap; }
+.choice-zh .c-zh { font-size: 22px; font-weight: 800; }
+.choice-zh .c-text { color: var(--muted); font-weight: 700; }
+
+.practice-hint { text-align: center; margin: 2px 0 8px; }
