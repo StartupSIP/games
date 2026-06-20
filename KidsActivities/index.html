@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>🏅 Activity Finder</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏅</text></svg>" />
+  <style>
+    :root { --bg:#fff7ec; --card:#fff; --line:#e7e2d8; --ink:#3c3c3c; --muted:#777; --accent:#e07a3f; --accent-ink:#fff; --warn:#c0392b; --ok:#2e7d32; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; }
+    body {
+      font-family: "Nunito", "Helvetica Neue", -apple-system, "PingFang SC", sans-serif;
+      background: var(--bg); color: var(--ink); line-height: 1.45;
+      min-height: 100vh; padding: 28px 16px 64px;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    a.back { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 700; }
+    a.back:hover { color: var(--ink); }
+    h1 { font-size: 28px; margin: 10px 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 22px; }
+    h2 { font-size: 18px; margin: 28px 0 10px; }
+    .panel { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: 0 4px 0 rgba(0,0,0,.08); }
+    label { display: block; font-size: 13px; font-weight: 800; margin: 0 0 4px; }
+    label .opt { color: var(--muted); font-weight: 600; }
+    input, select, textarea {
+      width: 100%; font: inherit; color: var(--ink); background: #fff;
+      border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { margin: 0 0 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+    .chip {
+      border: 2px solid var(--line); background: #fff; border-radius: 999px;
+      padding: 6px 12px; font-size: 13px; font-weight: 700; cursor: pointer; color: var(--ink);
+    }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    button {
+      font: inherit; font-weight: 800; cursor: pointer; border-radius: 12px;
+      border: 2px solid var(--line); background: #fff; color: var(--ink); padding: 10px 14px;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    button:disabled { opacity: .55; cursor: default; }
+    .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+    .links { display: grid; gap: 8px; }
+    a.link {
+      display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit;
+      border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff;
+    }
+    a.link:hover { border-color: var(--accent); }
+    a.link .ico { font-size: 20px; }
+    a.link .ll { font-weight: 800; font-size: 14px; }
+    a.link .ld { font-size: 12px; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .pcard { border: 2px solid var(--line); border-radius: 14px; padding: 12px; background: #fff; margin: 0 0 10px; }
+    .pcard h3 { margin: 0 0 2px; font-size: 16px; }
+    .pcard .org { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+    .pcard dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 13px; }
+    .pcard dt { color: var(--muted); font-weight: 700; }
+    .pcard dd { margin: 0; }
+    .pcard .pactions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .pcard .pactions a, .pcard .pactions button { font-size: 13px; padding: 7px 11px; }
+    .deadline { font-weight: 800; }
+    .deadline.soon { color: var(--warn); }
+    .deadline.past { color: var(--muted); text-decoration: line-through; }
+    .status { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; border: 2px solid var(--line); }
+    .check { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; font-size: 14px; }
+    .check input { width: auto; margin-top: 3px; }
+    .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+    .notice { font-size: 13px; border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; }
+    .notice.err { background: #fdecea; color: var(--warn); }
+    .notice.info { background: #eef6ef; color: var(--ok); }
+    footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 36px; }
+    @media (max-width: 460px) { .row, .row3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="../">← Arcade</a>
+    <h1>🏅 Activity Finder</h1>
+    <p class="sub">Find kids' activities in your area. Set the age, the kinds of activities, a budget and a schedule — then find where, how much &amp; when to register.</p>
+
+    <!-- INPUT -->
+    <div class="panel">
+      <div class="row">
+        <div class="field">
+          <label for="age">Child's age</label>
+          <input id="age" type="number" min="0" max="18" inputmode="numeric" placeholder="5" />
+        </div>
+        <div class="field">
+          <label for="province">Province / territory</label>
+          <select id="province"></select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="city">City / town</label>
+          <input id="city" type="text" placeholder="e.g. Toronto" autocomplete="address-level2" />
+        </div>
+        <div class="field">
+          <label for="area">Neighbourhood <span class="opt">(optional)</span></label>
+          <input id="area" type="text" placeholder="e.g. East York" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="activity">Types of activities <span class="opt">(pick a few, or type your own)</span></label>
+        <input id="activity" type="text" placeholder="e.g. soccer, swimming, chess" />
+        <div class="chips" id="actChips"></div>
+      </div>
+
+      <div class="row3">
+        <div class="field">
+          <label for="budget">Budget <span class="opt">(optional, max)</span></label>
+          <input id="budget" type="number" min="0" inputmode="numeric" placeholder="$ e.g. 250" />
+        </div>
+        <div class="field">
+          <label for="budgetUnit">Per</label>
+          <select id="budgetUnit">
+            <option value="season">season</option>
+            <option value="month">month</option>
+            <option value="class">class / session</option>
+            <option value="year">year</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Schedule that works <span class="opt">(optional, pick any)</span></label>
+        <div class="chips" id="schedChips"></div>
+      </div>
+
+      <div class="btns">
+        <button class="primary" id="searchLinks">🔎 Find places to register</button>
+        <button id="aiBtn" style="display:none">✨ Find real programs</button>
+      </div>
+      <div id="notice"></div>
+    </div>
+
+    <!-- SMART LINKS -->
+    <h2 id="linksHead" style="display:none">Where to look</h2>
+    <div class="links" id="links"></div>
+
+    <!-- AI RESULTS -->
+    <div id="aiResults"></div>
+
+    <!-- TRACKING BOARD -->
+    <h2>📋 Your shortlist</h2>
+    <div class="panel">
+      <div id="board"></div>
+      <div class="btns" style="margin-top:10px">
+        <button id="addManual">➕ Add a program manually</button>
+      </div>
+    </div>
+
+    <!-- CHECKLIST -->
+    <h2>✅ Registration checklist</h2>
+    <div class="panel">
+      <p class="muted" style="margin-top:0">Things Canadian programs commonly ask for at sign-up:</p>
+      <div id="checklist"></div>
+    </div>
+
+    <footer>Hosted on Vercel · static site · your shortlist is saved in this browser only</footer>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+    var $ = function (id) { return document.getElementById(id); };
+    var enc = encodeURIComponent;
+
+    // ---------- constants ----------
+    var PROVINCES = ["", "AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"];
+    var ACT_CHIPS = ["Soccer", "Hockey", "Swimming", "Skating", "Chess", "Guitar/Music", "Dance", "Gymnastics", "Martial Arts"];
+    var SCHED_CHIPS = ["Weekday mornings", "Weekday afternoons", "After school", "Weekday evenings", "Weekends", "Flexible"];
+    var CHECKLIST = [
+      "Child's full name + date of birth (proof of age)",
+      "Provincial health card number",
+      "Proof of residence (some municipalities give resident pricing)",
+      "Emergency contact + any allergies / medical notes",
+      "Payment method (many portals charge at checkout)",
+      "Photo of the child (for ID cards / team jerseys)",
+      "Up-to-date immunization info (some camps require it)"
+    ];
+
+    var INPUT_KEY = "kaf_inputs_v2";
+    var BOARD_KEY = "kaf_board_v1";
+    var CHECK_KEY = "kaf_check_v1";
+
+    var schedSel = []; // selected schedule chips
+
+    // ---------- helpers ----------
+    function splitActivities(text) {
+      return (text || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+    function categorise(activity) {
+      var a = (activity || "").toLowerCase();
+      if (/soccer|football|futsal/.test(a)) return "soccer";
+      if (/hockey/.test(a)) return "hockey";
+      if (/swim|aquatic|water/.test(a)) return "swimming";
+      if (/skat|skate/.test(a)) return "skating";
+      if (/chess/.test(a)) return "chess";
+      if (/guitar|music|piano|violin|drum|sing|band/.test(a)) return "music";
+      if (/danc|ballet/.test(a)) return "dance";
+      if (/gym/.test(a)) return "gymnastics";
+      if (/karate|judo|taekwon|martial|jiu|kung/.test(a)) return "martial";
+      return "other";
+    }
+    function scheduleKeyword(sched) {
+      if (sched.indexOf("Weekends") !== -1) return " weekend";
+      if (sched.indexOf("After school") !== -1 || sched.indexOf("Weekday evenings") !== -1) return " after school evening";
+      return "";
+    }
+    function gl(ico, label, desc, query) {
+      return { ico: ico, label: label, desc: desc, url: "https://www.google.com/search?q=" + enc(query) };
+    }
+
+    // Activity-specific sources for ONE activity.
+    function activityLinks(activity, place, kw) {
+      var cat = categorise(activity), out = [];
+      if (cat === "soccer") {
+        out.push(gl("⚽", "Local youth soccer club", "District / community soccer registration", place + " youth soccer club registration U6 U8 kids" + kw));
+        out.push(gl("⚽", "Canada Soccer — find a club", "canadasoccer.com club finder", "Canada Soccer find a club " + place));
+      } else if (cat === "hockey") {
+        out.push(gl("🏒", "Hockey Canada — find a program", "Learn-to-play & local associations", "Hockey Canada find a program " + place + " kids" + kw));
+      } else if (cat === "swimming") {
+        out.push(gl("🏊", "City aquatics / swim lessons", "Municipal pool lesson registration", place + " kids swimming lessons registration pool" + kw));
+        out.push(gl("🏊", "Red Cross / Lifesaving Society", "Learn-to-swim providers", place + " learn to swim Red Cross OR Lifesaving Society kids"));
+      } else if (cat === "skating") {
+        out.push(gl("⛸️", "Skate Canada club", "CanSkate / learn-to-skate", place + " Skate Canada CanSkate registration kids" + kw));
+      } else if (cat === "chess") {
+        out.push(gl("♟️", "Chess'n Math Association", "Canada's main kids' chess org — chess-math.org", "Chess'n Math Association " + place + " kids classes"));
+        out.push(gl("♟️", "School / library chess clubs", "Often free or low-cost", place + " kids chess club school OR library"));
+      } else if (cat === "music") {
+        out.push(gl("🎸", "Long & McQuade lessons", "National music-lesson chain", "Long McQuade lessons " + place + " kids " + activity));
+        out.push(gl("🎹", "Local music schools", "Private & group lessons", place + " kids " + activity + " lessons music school"));
+      } else if (cat === "dance") {
+        out.push(gl("🩰", "Local dance studios", "Ballet / jazz / hip-hop for kids", place + " kids dance classes studio registration" + kw));
+      } else if (cat === "gymnastics") {
+        out.push(gl("🤸", "Gymnastics clubs", "Recreational kids' gymnastics", place + " kids gymnastics club registration" + kw));
+      } else if (cat === "martial") {
+        out.push(gl("🥋", "Martial-arts dojos", "Karate / taekwondo / judo for kids", place + " kids " + activity + " classes dojo" + kw));
+      } else {
+        out.push(gl("🔎", "Local " + activity + " for kids", "Clubs, studios & classes", place + " kids " + activity + " classes registration" + kw));
+      }
+      return out;
+    }
+
+    function buildLinks(activities, place, kw, budget, budgetUnit) {
+      var links = [];
+      var actStr = activities.length ? activities.join(" ") : "activities";
+
+      // Municipal recreation — the biggest registration channel in Canada.
+      links.push(gl("🏛️", "City recreation registration",
+        "Most CA cities register kids via PerfectMind / ActiveCommunities / Amilia / Jumbula",
+        place + " recreation register " + actStr + " kids" + kw));
+
+      // Per-activity specific sources.
+      activities.forEach(function (a) {
+        activityLinks(a, place, kw).forEach(function (l) { links.push(l); });
+      });
+
+      // Budget-oriented searches when a budget is set.
+      if (budget) {
+        links.push(gl("💲", "Low-cost & subsidized programs",
+          "Jumpstart, KidSport, rec subsidies & free community programs",
+          place + " affordable OR free OR subsidized kids " + actStr + " Jumpstart OR KidSport"));
+      }
+
+      // Marketplaces / fallback.
+      links.push(gl("🗂️", "Jumbula & ActiveKids", "Activity-registration marketplaces", place + " kids " + actStr + " Jumbula OR ActiveKids registration"));
+      links.push({ ico: "📍", label: "Google Maps", desc: "Nearby providers, hours & reviews", url: "https://www.google.com/maps/search/" + enc("kids " + actStr + " " + place) });
+      links.push({ ico: "👪", label: "Local Facebook groups", desc: "Parents share sign-up tips & deadlines", url: "https://www.facebook.com/search/groups/?q=" + enc(place + " parents kids activities") });
+
+      return links;
+    }
+
+    // ---------- storage ----------
+    function load(key, fb) { try { var v = JSON.parse(localStorage.getItem(key)); return v == null ? fb : v; } catch (e) { return fb; } }
+    function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+
+    // ---------- inputs ----------
+    function getInputs() {
+      return {
+        age: $("age").value.trim(),
+        province: $("province").value,
+        city: $("city").value.trim(),
+        area: $("area").value.trim(),
+        activity: $("activity").value.trim(),
+        activities: splitActivities($("activity").value),
+        budget: $("budget").value.trim(),
+        budgetUnit: $("budgetUnit").value,
+        schedule: schedSel.slice()
+      };
+    }
+    function persistInputs() { save(INPUT_KEY, getInputs()); }
+
+    // ---------- render: smart links ----------
+    function renderLinks() {
+      var inp = getInputs();
+      if (!inp.activities.length || !inp.city) {
+        showNotice("Enter at least one activity and a city to find places to register.", "err");
+        return;
+      }
+      clearNotice();
+      var place = (inp.area ? inp.area + " " : "") + inp.city + (inp.province ? " " + inp.province : "");
+      var links = buildLinks(inp.activities, place, scheduleKeyword(inp.schedule), inp.budget, inp.budgetUnit);
+      var box = $("links");
+      box.innerHTML = "";
+      links.forEach(function (l) {
+        var a = document.createElement("a");
+        a.className = "link"; a.href = l.url; a.target = "_blank"; a.rel = "noopener";
+        a.innerHTML = '<span class="ico">' + l.ico + '</span><span><span class="ll">' +
+          escapeHtml(l.label) + '</span><br><span class="ld">' + escapeHtml(l.desc) + '</span></span>';
+        box.appendChild(a);
+      });
+      $("linksHead").style.display = "block";
+    }
+
+    // ---------- notices ----------
+    function showNotice(msg, kind) { $("notice").innerHTML = '<div class="notice ' + (kind === "err" ? "err" : "info") + '">' + escapeHtml(msg) + "</div>"; }
+    function clearNotice() { $("notice").innerHTML = ""; }
+
+    // ---------- AI search ----------
+    function probeAI() {
+      fetch("/api/find-activities", { method: "GET" })
+        .then(function (r) { if (r.ok) $("aiBtn").style.display = ""; })
+        .catch(function () {});
+    }
+    function runAI() {
+      var inp = getInputs();
+      if (!inp.activities.length || !inp.city || !inp.age) {
+        showNotice("Enter age, at least one activity, and a city before searching for real programs.", "err");
+        return;
+      }
+      clearNotice();
+      var btn = $("aiBtn");
+      btn.disabled = true; btn.textContent = "✨ Searching the web…";
+      $("aiResults").innerHTML = '<p class="muted">Looking up real programs that match your filters — this can take 20–40 seconds.</p>';
+
+      fetch("/api/find-activities", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(inp) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+        .then(function (res) {
+          if (!res.ok) { $("aiResults").innerHTML = ""; showNotice("AI search couldn't complete right now. The links above still work.", "err"); return; }
+          var b = res.body;
+          if (b.refused) { $("aiResults").innerHTML = ""; showNotice("The search was declined. Try rewording the activities.", "err"); return; }
+          renderAIResults(b.listings || []);
+        })
+        .catch(function () { $("aiResults").innerHTML = ""; showNotice("AI search is unavailable. The links above still work.", "err"); })
+        .finally(function () { btn.disabled = false; btn.textContent = "✨ Find real programs"; });
+    }
+
+    function renderAIResults(listings) {
+      var box = $("aiResults");
+      if (!listings.length) {
+        box.innerHTML = '<h2>Programs found</h2><div class="panel"><p class="empty">No matching programs came back. Try widening the budget/schedule, a nearby larger city, or use the links above.</p></div>';
+        return;
+      }
+      var html = '<h2>Programs found (' + listings.length + ")</h2>";
+      listings.forEach(function (p, i) { html += programCardHtml(p, i); });
+      box.innerHTML = html;
+      Array.prototype.forEach.call(box.querySelectorAll("[data-track]"), function (el) {
+        el.addEventListener("click", function () {
+          var p = listings[parseInt(el.getAttribute("data-track"), 10)];
+          addToBoard({
+            name: p.name || "Program", location: p.location || "", cost: p.cost || "",
+            schedule: [p.schedule, p.season].filter(Boolean).join(" · "),
+            opens: p.registration_opens || "", closes: p.registration_closes || "",
+            link: p.signup_url || "", status: "Considering"
+          });
+          el.textContent = "✓ Added"; el.disabled = true;
+        });
+      });
+    }
+
+    function programCardHtml(p, i) {
+      function row(dt, dd) { return dd ? "<dt>" + dt + "</dt><dd>" + escapeHtml(String(dd)) + "</dd>" : ""; }
+      var h = '<div class="pcard"><h3>' + escapeHtml(p.name || "Program") + "</h3>";
+      if (p.organization) h += '<p class="org">' + escapeHtml(p.organization) + "</p>";
+      h += "<dl>";
+      h += row("Type", p.activity);
+      h += row("Where", p.location);
+      h += row("Cost", p.cost);
+      h += row("Schedule", p.schedule);
+      h += row("Season", p.season);
+      h += row("Ages", p.age_range);
+      h += row("Opens", p.registration_opens);
+      h += row("Closes", p.registration_closes);
+      h += row("Notes", p.notes);
+      h += "</dl><div class=\"pactions\">";
+      if (p.signup_url) h += '<a class="link" style="padding:7px 11px" href="' + escapeAttr(p.signup_url) + '" target="_blank" rel="noopener">Open registration ↗</a>';
+      h += '<button data-track="' + i + '">➕ Track</button>';
+      h += "</div></div>";
+      return h;
+    }
+
+    // ---------- tracking board ----------
+    function getBoard() { return load(BOARD_KEY, []); }
+    function setBoard(b) { save(BOARD_KEY, b); renderBoard(); }
+    function addToBoard(item) { var b = getBoard(); b.push(item); setBoard(b); }
+    function daysUntil(s) { var t = Date.parse(s); if (isNaN(t)) return null; return Math.ceil((t - Date.now()) / 86400000); }
+
+    function renderBoard() {
+      var b = getBoard(), box = $("board");
+      if (!b.length) { box.innerHTML = '<p class="empty">Nothing saved yet. Track programs from the results, or add one manually.</p>'; return; }
+      box.innerHTML = "";
+      b.forEach(function (item, idx) {
+        var card = document.createElement("div"); card.className = "pcard";
+        var dl = "";
+        if (item.location) dl += "<dt>Where</dt><dd>" + escapeHtml(item.location) + "</dd>";
+        if (item.cost) dl += "<dt>Cost</dt><dd>" + escapeHtml(item.cost) + "</dd>";
+        if (item.schedule) dl += "<dt>When</dt><dd>" + escapeHtml(item.schedule) + "</dd>";
+        if (item.opens) dl += "<dt>Opens</dt><dd>" + escapeHtml(item.opens) + "</dd>";
+        if (item.closes) {
+          var d = daysUntil(item.closes), cls = "deadline", suffix = "";
+          if (d !== null) {
+            if (d < 0) { cls += " past"; suffix = " (closed)"; }
+            else if (d <= 7) { cls += " soon"; suffix = " (" + d + " day" + (d === 1 ? "" : "s") + " left!)"; }
+          }
+          dl += "<dt>Closes</dt><dd class=\"" + cls + "\">" + escapeHtml(item.closes) + suffix + "</dd>";
+        }
+        card.innerHTML =
+          "<h3>" + escapeHtml(item.name || "Program") + "</h3><dl>" + dl + "</dl>" +
+          '<div class="pactions"><span class="status">' + escapeHtml(item.status || "Considering") + "</span>" +
+          (item.link ? '<a class="link" style="padding:7px 11px" href="' + escapeAttr(item.link) + '" target="_blank" rel="noopener">Open ↗</a>' : "") +
+          '<button data-cycle="' + idx + '">↻ Status</button><button data-del="' + idx + '">🗑 Remove</button></div>';
+        box.appendChild(card);
+      });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-del]"), function (el) {
+        el.addEventListener("click", function () { var i = +el.getAttribute("data-del"); var a = getBoard(); a.splice(i, 1); setBoard(a); });
+      });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-cycle]"), function (el) {
+        el.addEventListener("click", function () {
+          var i = +el.getAttribute("data-cycle"); var a = getBoard();
+          var order = ["Considering", "Registered", "Waitlist"];
+          a[i].status = order[(order.indexOf(a[i].status) + 1) % order.length]; setBoard(a);
+        });
+      });
+    }
+
+    function addManual() {
+      var name = prompt("Program name?"); if (!name) return;
+      addToBoard({
+        name: name, location: prompt("Location? (optional)") || "", cost: prompt("Cost? (optional)") || "",
+        schedule: prompt("When? (days/times/season, optional)") || "", opens: prompt("Registration opens? (optional)") || "",
+        closes: prompt("Registration closes? (optional, e.g. 2026-08-15)") || "", link: prompt("Registration link? (optional)") || "",
+        status: "Considering"
+      });
+    }
+
+    // ---------- checklist ----------
+    function renderChecklist() {
+      var checked = load(CHECK_KEY, {}), box = $("checklist");
+      box.innerHTML = "";
+      CHECKLIST.forEach(function (text, i) {
+        var id = "chk" + i, row = document.createElement("label");
+        row.className = "check"; row.setAttribute("for", id);
+        row.innerHTML = '<input type="checkbox" id="' + id + '"' + (checked[i] ? " checked" : "") + '><span>' + escapeHtml(text) + "</span>";
+        row.querySelector("input").addEventListener("change", function (e) { var c = load(CHECK_KEY, {}); c[i] = e.target.checked; save(CHECK_KEY, c); });
+        box.appendChild(row);
+      });
+    }
+
+    // ---------- escaping ----------
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    // ---------- activity chips (toggle terms in the comma-separated field) ----------
+    function syncActChips() {
+      var terms = splitActivities($("activity").value).map(function (s) { return s.toLowerCase(); });
+      Array.prototype.forEach.call($("actChips").children, function (b) {
+        b.classList.toggle("on", terms.indexOf(b.textContent.toLowerCase()) !== -1);
+      });
+    }
+    function toggleActivity(term) {
+      var terms = splitActivities($("activity").value);
+      var idx = terms.map(function (s) { return s.toLowerCase(); }).indexOf(term.toLowerCase());
+      if (idx === -1) terms.push(term); else terms.splice(idx, 1);
+      $("activity").value = terms.join(", ");
+      syncActChips(); persistInputs();
+    }
+
+    // ---------- schedule chips ----------
+    function syncSchedChips() {
+      Array.prototype.forEach.call($("schedChips").children, function (b) {
+        b.classList.toggle("on", schedSel.indexOf(b.textContent) !== -1);
+      });
+    }
+    function toggleSched(term) {
+      var i = schedSel.indexOf(term);
+      if (i === -1) schedSel.push(term); else schedSel.splice(i, 1);
+      syncSchedChips(); persistInputs();
+    }
+
+    // ---------- init ----------
+    function init() {
+      var sel = $("province");
+      PROVINCES.forEach(function (p) { var o = document.createElement("option"); o.value = p; o.textContent = p || "—"; sel.appendChild(o); });
+
+      ACT_CHIPS.forEach(function (c) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = c;
+        b.addEventListener("click", function () { toggleActivity(c); });
+        $("actChips").appendChild(b);
+      });
+      SCHED_CHIPS.forEach(function (c) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = c;
+        b.addEventListener("click", function () { toggleSched(c); });
+        $("schedChips").appendChild(b);
+      });
+
+      var saved = load(INPUT_KEY, {});
+      if (saved.age) $("age").value = saved.age;
+      if (saved.province) $("province").value = saved.province;
+      if (saved.city) $("city").value = saved.city;
+      if (saved.area) $("area").value = saved.area;
+      if (saved.activity) $("activity").value = saved.activity;
+      if (saved.budget) $("budget").value = saved.budget;
+      if (saved.budgetUnit) $("budgetUnit").value = saved.budgetUnit;
+      if (Array.isArray(saved.schedule)) schedSel = saved.schedule.slice();
+      syncActChips(); syncSchedChips();
+
+      ["age", "province", "city", "area", "activity", "budget", "budgetUnit"].forEach(function (id) {
+        $(id).addEventListener("input", function () { persistInputs(); if (id === "activity") syncActChips(); });
+        $(id).addEventListener("change", persistInputs);
+      });
+
+      $("searchLinks").addEventListener("click", renderLinks);
+      $("aiBtn").addEventListener("click", runAI);
+      $("addManual").addEventListener("click", addManual);
+
+      renderBoard(); renderChecklist(); probeAI();
+    }
+
+    document.addEventListener("DOMContentLoaded", init);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>🎮 Games</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+  <style>
+    :root { --bg:#fff7ec; --card:#fff; --line:#e7e2d8; --ink:#3c3c3c; --muted:#777; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; }
+    body {
+      font-family: "Nunito", "Helvetica Neue", -apple-system, "PingFang SC", sans-serif;
+      background: var(--bg); color: var(--ink); line-height: 1.4;
+      min-height: 100vh; padding: 32px 16px;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    h1 { font-size: 30px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    a.game {
+      display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit;
+      background: var(--card); border: 2px solid var(--line); border-radius: 18px;
+      padding: 16px; box-shadow: 0 4px 0 rgba(0,0,0,.10); transition: transform .08s;
+    }
+    a.game:active { transform: translateY(2px); box-shadow: none; }
+    .emoji { font-size: 40px; line-height: 1; }
+    .name { font-size: 18px; font-weight: 800; }
+    .desc { font-size: 13px; color: var(--muted); }
+    footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 28px; }
+    @media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🎮 Game Arcade</h1>
+    <p class="sub">A little collection of browser games. Pick one to play.</p>
+    <div class="grid">
+      <a class="game" href="ChineseGame/">
+        <span class="emoji">🀄</span>
+        <span><span class="name">学 Play</span><br /><span class="desc">Learn Chinese — flashcards & arcade</span></span>
+      </a>
+      <a class="game" href="SweetAnts/">
+        <span class="emoji">🐜</span>
+        <span><span class="name">Sweet Ants</span><br /><span class="desc">Guide the ants to the sweets</span></span>
+      </a>
+      <a class="game" href="ObstacleDrive/">
+        <span class="emoji">🚗</span>
+        <span><span class="name">Obstacle Drive</span><br /><span class="desc">Dodge your way down the road</span></span>
+      </a>
+      <a class="game" href="TurtleTag/">
+        <span class="emoji">🐢</span>
+        <span><span class="name">Turtle Tag</span><br /><span class="desc">Chase &amp; tag — quick reflexes</span></span>
+      </a>
+      <a class="game" href="KidsActivities/">
+        <span class="emoji">🏅</span>
+        <span><span class="name">Activity Finder</span><br /><span class="desc">Find where, how much &amp; when to register</span></span>
+      </a>
+    </div>
+    <footer>Hosted on Vercel · static site</footer>
+  </div>
+</body>
+</html>
