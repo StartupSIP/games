@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Octopus's Garden 🐙</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Marker Felt", sans-serif;
+    background: #04303d;
+    touch-action: none;
+    user-select: none;
+  }
+  #game { display: block; width: 100vw; height: 100vh; }
+
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    background: rgba(4, 48, 61, 0.55);
+    color: #fff;
+    z-index: 10;
+    padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: linear-gradient(#ffffff, #eafcfb);
+    color: #124b52;
+    border-radius: 28px;
+    padding: 34px 40px;
+    box-shadow: 0 14px 0 rgba(0,0,0,0.18);
+    max-width: 460px;
+  }
+  h1 { font-size: clamp(32px, 8.5vw, 58px); color: #8b5cf6; text-shadow: 2px 2px 0 #e4d6ff; }
+  h2 { font-size: clamp(26px, 7vw, 44px); color: #0f9aa8; margin-bottom: 8px; }
+  p  { font-size: clamp(16px, 4.5vw, 22px); margin: 12px 0; line-height: 1.4; }
+  .big-emoji { font-size: clamp(50px, 16vw, 100px); margin: 6px; }
+  button {
+    font-family: inherit;
+    font-size: clamp(20px, 6vw, 30px);
+    font-weight: bold;
+    color: #fff;
+    background: linear-gradient(#ffd24d, #ff7a59);
+    border: none;
+    border-radius: 999px;
+    padding: 16px 40px;
+    margin-top: 10px;
+    cursor: pointer;
+    box-shadow: 0 7px 0 #d9542e;
+    transition: transform .05s, box-shadow .05s;
+  }
+  button:active { transform: translateY(5px); box-shadow: 0 2px 0 #d9542e; }
+
+  .stars { margin: 6px 0 4px; font-size: clamp(30px, 8vw, 46px); }
+  .star { display: inline-block; margin: 0 4px; transition: opacity .2s, filter .2s; }
+  .star.dim { opacity: 0.25; filter: grayscale(1); }
+  #starRow.hidden { display: none; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; justify-content: center; align-items: center; flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: clamp(14px, 3.6vw, 20px);
+    font-weight: bold;
+    color: #06333d;
+    pointer-events: none;
+    z-index: 5;
+  }
+  #hud.hidden { display: none; }
+  .pill {
+    background: #ffffffd8;
+    border-radius: 999px;
+    padding: 6px 14px;
+    box-shadow: 0 4px 0 #0000001a;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="pill">⭐ Level <span id="levelNum">1</span></div>
+  <div class="pill">🐙 Octopuses: <span id="youScore">0</span></div>
+  <div class="pill">🦈 Sharks: <span id="sharkScore">0</span></div>
+  <div class="pill" id="livesPill">❤️❤️❤️</div>
+</div>
+
+<!-- Start screen -->
+<div id="startScreen" class="overlay">
+  <div class="card">
+    <div class="big-emoji">🐙</div>
+    <h1>Octopus's Garden</h1>
+    <p>Swim around and gobble up fish, shrimp &amp; crabs before the <b>sharks</b> eat them all!</p>
+    <p>Use the <b>arrow keys</b> or <b>touch &amp; drag</b> to swim. If a shark bumps into you, you'll get a big ink-cloud scare and lose a life!</p>
+    <button id="startBtn">Play! ▶</button>
+  </div>
+</div>
+
+<!-- Level complete / retry screen (shared) -->
+<div id="winScreen" class="overlay hidden">
+  <div class="card">
+    <div class="big-emoji">🎉</div>
+    <h2 id="winTitle">Level Complete!</h2>
+    <p id="winSub"></p>
+    <div id="starRow" class="stars">
+      <span class="star" id="star1">⭐</span><span class="star" id="star2">⭐</span><span class="star" id="star3">⭐</span>
+    </div>
+    <button id="winActionBtn">Next Level ▶</button>
+  </div>
+</div>
+
+<!-- Gentle game-over screen -->
+<div id="gameOverScreen" class="overlay hidden">
+  <div class="card">
+    <div class="big-emoji">🫧</div>
+    <h2>Try Again?</h2>
+    <p>The sharks got a little lucky today. Take a breath, wiggle your tentacles, and dive back in!</p>
+    <button id="tryAgainBtn">Try Again ▶</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let W = 0, H = 0, DPR = 1;
+const HUD_TOP = 64;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (bgCache) buildBackground(bgCache.level);
+}
+window.addEventListener('resize', resize);
+function U() { return Math.max(W, H); }
+
+// ---------- Sound (gentle WebAudio beeps) ----------
+let AC;
+function beep(freq, dur, type, vol) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator();
+    const g = AC.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.value = vol || 0.15;
+    o.connect(g); g.connect(AC.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+    o.stop(AC.currentTime + dur);
+  } catch (e) {}
+}
+function eatSound() { beep(660, 0.09, 'triangle', 0.16); setTimeout(() => beep(880, 0.07, 'triangle', 0.12), 55); }
+function levelUpSound() {
+  [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.2), i * 120));
+}
+function caughtSound() {
+  beep(220, 0.18, 'sawtooth', 0.16);
+  setTimeout(() => beep(160, 0.22, 'sawtooth', 0.13), 100);
+}
+
+// ---------- Color / geometry helpers ----------
+function shade(hex, p) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (p >= 0) { r += (255 - r) * p; g += (255 - g) * p; b += (255 - b) * p; }
+  else { r *= (1 + p); g *= (1 + p); b *= (1 + p); }
+  return 'rgb(' + (r | 0) + ',' + (g | 0) + ',' + (b | 0) + ')';
+}
+function poly(pts, fill) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath(); ctx.fill();
+}
+function lerpAngle(a, b, t) {
+  const diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return a + diff * Math.min(1, t);
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- Palettes ----------
+const FISH_COLORS = ['#ff8fb1', '#ffd24d', '#5cd6c0', '#7ea6ff', '#ff9d5c'];
+const SHRIMP_COLORS = ['#ffb3a7', '#ff9d8a'];
+const CRAB_COLORS = ['#ff8a5c', '#ff6b4a', '#ffab5c'];
+const CORAL_COLORS = ['#ff6f91', '#ff9d5c', '#ffd24d', '#c77dff'];
+const SEAWEED_COLORS = ['#2fae6b', '#28c76f', '#1f9e6e'];
+const SHARK_COLOR = '#8fc1d1';
+const OCTOPUS_COLOR = '#9b6bd6';
+const AI_OCTOPUS_COLORS = ['#3fb8c9', '#ff8fa3', '#f5b942', '#c77dff'];
+
+// ---------- Difficulty tables ----------
+const HUNT_LEVEL = 3;
+function sharkCountFor(L) { return Math.min(6, 1 + Math.floor((L - 1) / 2)); }
+function sharkSpeedFor(L) { const base = U() * 0.10, cap = base * 1.9; return Math.min(cap, base * (1 + (L - 1) * 0.12)); }
+function huntChanceFor(L) { if (L < HUNT_LEVEL) return 0; return Math.min(0.85, 0.25 + (L - HUNT_LEVEL) * 0.12); }
+function creatureCountFor(L) { return Math.min(32, 14 + (L - 1) * 3); }
+function creatureSpeedFor(L) { return U() * 0.05 * (1 + (L - 1) * 0.10); }
+
+// ---------- Background / scenery (seeded per level) ----------
+let bgCache = null;
+function buildBackground(lvl) {
+  const rnd = mulberry32(lvl * 7919 + 13);
+  const seaFloorY = H * 0.86;
+  const rays = [];
+  const rayCount = 5;
+  for (let i = 0; i < rayCount; i++) {
+    rays.push({ xFrac: (i + 0.5) / rayCount, w: 70 + rnd() * 50, phase: rnd() * 6.28, speed: 0.1 + rnd() * 0.08 });
+  }
+  const props = [];
+  const propCount = 10 + Math.floor(rnd() * 4);
+  for (let i = 0; i < propCount; i++) {
+    const x = 20 + rnd() * (W - 40);
+    const kind = rnd();
+    if (kind < 0.4) props.push({ type: 'coralFan', x, baseY: seaFloorY + rnd() * H * 0.06, h: 24 + rnd() * 26, color: CORAL_COLORS[Math.floor(rnd() * CORAL_COLORS.length)] });
+    else if (kind < 0.7) props.push({ type: 'coralBrain', x, baseY: seaFloorY + rnd() * H * 0.06, r: 16 + rnd() * 16, color: CORAL_COLORS[Math.floor(rnd() * CORAL_COLORS.length)] });
+    else props.push({ type: 'seaweed', x, baseY: seaFloorY + rnd() * H * 0.06, h: 30 + rnd() * 40, phase: rnd() * 6.28, color: SEAWEED_COLORS[Math.floor(rnd() * SEAWEED_COLORS.length)] });
+  }
+  props.sort((a, b) => a.baseY - b.baseY);
+  const bubbles = [];
+  for (let i = 0; i < 26; i++) bubbles.push({ x: rnd() * W, y: rnd() * H, r: 2 + rnd() * 4, vy: -(18 + rnd() * 26), phase: rnd() * 6.28 });
+  bgCache = { level: lvl, seaFloorY, rays, props, bubbles, t: 0 };
+}
+function updateBG(dt) {
+  const b = bgCache;
+  b.t += dt;
+  for (const p of b.bubbles) {
+    p.y += p.vy * dt;
+    if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+  }
+}
+function coralFan(x, baseY, h, color) {
+  const branches = 5;
+  for (let i = 0; i < branches; i++) {
+    const a = -Math.PI / 2 + (i - (branches - 1) / 2) * 0.34;
+    const len = h * (0.65 + 0.35 * Math.abs(Math.sin(i * 2.1)));
+    ctx.save();
+    ctx.translate(x, baseY);
+    ctx.rotate(a);
+    ctx.fillStyle = shade(color, (i - (branches - 1) / 2) * 0.05);
+    rr(-h * 0.09, -len, h * 0.18, len, h * 0.09);
+    ctx.restore();
+  }
+  ctx.fillStyle = shade(color, -0.25);
+  ctx.beginPath(); ctx.ellipse(x, baseY, h * 0.28, h * 0.12, 0, 0, 6.28); ctx.fill();
+}
+function coralBrain(x, baseY, r, color) {
+  const bumps = [[0, 0, 1], [0.5, -0.2, 0.7], [-0.5, -0.15, 0.65], [0.25, 0.3, 0.6], [-0.3, 0.32, 0.55]];
+  ctx.fillStyle = color;
+  for (const [ox, oy, s] of bumps) { ctx.beginPath(); ctx.arc(x + ox * r, baseY - r * 0.5 + oy * r, r * 0.55 * s, 0, 6.28); ctx.fill(); }
+  ctx.strokeStyle = shade(color, -0.2); ctx.lineWidth = Math.max(1, r * 0.05);
+  for (const [ox, oy, s] of bumps) { ctx.beginPath(); ctx.arc(x + ox * r, baseY - r * 0.5 + oy * r, r * 0.3 * s, 0.3, 2.6); ctx.stroke(); }
+}
+function seaweedBlade(x, baseY, h, phase, color, t) {
+  const sway = Math.sin(t * 1.2 + phase) * h * 0.18;
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(3, h * 0.09); ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, baseY);
+  ctx.quadraticCurveTo(x + sway * 0.6, baseY - h * 0.55, x + sway, baseY - h);
+  ctx.stroke();
+  ctx.lineWidth = Math.max(2, h * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(x + h * 0.08, baseY);
+  ctx.quadraticCurveTo(x + h * 0.08 + sway * 0.5, baseY - h * 0.5, x + h * 0.08 + sway * 0.8, baseY - h * 0.85);
+  ctx.stroke();
+}
+function drawBackground() {
+  if (!bgCache) { ctx.fillStyle = '#0f6b7a'; ctx.fillRect(0, 0, W, H); return; }
+  const b = bgCache;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#8fe9e6'); g.addColorStop(0.5, '#1fa7c9'); g.addColorStop(1, '#083b52');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  for (const r of b.rays) {
+    const topX = r.xFrac * W + Math.sin(b.t * r.speed + r.phase) * 30;
+    const bottomX = topX + Math.sin(b.t * r.speed * 0.7 + r.phase) * 60;
+    const rayH = H * 0.75;
+    const grad = ctx.createLinearGradient(0, 0, 0, rayH);
+    grad.addColorStop(0, 'rgba(255,255,255,0.28)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(topX - r.w * 0.25, 0);
+    ctx.lineTo(topX + r.w * 0.25, 0);
+    ctx.lineTo(bottomX + r.w * 0.65, rayH);
+    ctx.lineTo(bottomX - r.w * 0.65, rayH);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  for (const p of b.props) {
+    if (p.type === 'coralFan') coralFan(p.x, p.baseY, p.h, p.color);
+    else if (p.type === 'coralBrain') coralBrain(p.x, p.baseY, p.r, p.color);
+    else seaweedBlade(p.x, p.baseY, p.h, p.phase, p.color, b.t);
+  }
+
+  for (const bub of b.bubbles) {
+    const x = bub.x + Math.sin(b.t * 1.4 + bub.phase) * 6;
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, bub.y, bub.r, 0, 6.28); ctx.fill(); ctx.stroke();
+  }
+}
+
+// ---------- Game state ----------
+let state = 'start'; // start | play | caught | levelComplete | retryLevel | gameOver
+let level = 1;
+let player = null, sharks = [], aiOctopuses = [], creatures = [], inkParticles = [];
+let sharksScoreTotal = 0;
+let levelEnding = false;
+let winAction = 'next';
+
+function teamScore() {
+  let total = player.score;
+  for (const o of aiOctopuses) total += o.score;
+  return total;
+}
+
+function makePlayer() {
+  return {
+    x: W / 2, y: H * 0.5, baseR: 24, r: 24, color: OCTOPUS_COLOR,
+    phase: Math.random() * 6.28, moving: false, gulp: 0,
+    score: 0, totalEaten: 0, lives: 3, invuln: 1.2, caught: false, segCount: 6,
+  };
+}
+function makeShark(x, y, speed, flankIndex) {
+  return { kind: 'shark', x, y, r: 32, dir: Math.random() * 6.28, aiState: 'patrol', speed, flankIndex, stateCheckT: Math.random() * 0.5, wob: Math.random() * 6.28, nearMissCooldown: 0 };
+}
+function makeAIOctopus(x, y, speed, colorIdx) {
+  return {
+    kind: 'octopus', x, y, baseR: 22, r: 22, color: AI_OCTOPUS_COLORS[colorIdx % AI_OCTOPUS_COLORS.length],
+    phase: Math.random() * 6.28, moving: false, gulp: 0,
+    score: 0, totalEaten: 0, segCount: 6, speed,
+    dir: Math.random() * 6.28, wanderT: Math.random() * 2,
+  };
+}
+function makeFish(x, y, speed) {
+  return { type: 'fish', x, y, r: 9 + Math.random() * 3, dir: Math.random() * 6.28, speed, wanderT: Math.random() * 2, phase: Math.random() * 6.28, color: FISH_COLORS[Math.floor(Math.random() * FISH_COLORS.length)], alive: true };
+}
+function makeShrimp(x, y, speed) {
+  return { type: 'shrimp', x, y, r: 7 + Math.random() * 2, dir: Math.random() * 6.28, speed, wanderT: Math.random() * 2, phase: Math.random() * 6.28, color: SHRIMP_COLORS[Math.floor(Math.random() * SHRIMP_COLORS.length)], alive: true };
+}
+function makeCrab(x, y, speed) {
+  return { type: 'crab', x, y, r: 10 + Math.random() * 2, dir: Math.random() < 0.5 ? -1 : 1, speed, scuttleT: Math.random() * 2, phase: Math.random() * 6.28, color: CRAB_COLORS[Math.floor(Math.random() * CRAB_COLORS.length)], alive: true };
+}
+
+function starsFor(playerScore, sharkScore) {
+  const ratio = playerScore / Math.max(1, sharkScore);
+  if (ratio >= 2.5) return 3;
+  if (ratio >= 1.5) return 2;
+  return 1;
+}
+
+function startLevel(n) {
+  level = n;
+  buildBackground(n);
+  sharksScoreTotal = 0;
+  player.score = 0;
+  player.x = W / 2; player.y = H * 0.5;
+  player.invuln = 1.2;
+  player.caught = false;
+  levelEnding = false;
+
+  sharks = [];
+  const sc = sharkCountFor(n), sSpeed = sharkSpeedFor(n);
+  for (let i = 0; i < sc; i++) {
+    let x, y, ok, tries = 0;
+    do {
+      x = 40 + Math.random() * (W - 80);
+      y = HUD_TOP + 40 + Math.random() * (H - HUD_TOP - 80);
+      ok = Math.hypot(x - player.x, y - player.y) > U() * 0.25;
+      tries++;
+    } while (!ok && tries < 30);
+    sharks.push(makeShark(x, y, sSpeed, i));
+  }
+
+  // as many octopuses in the reef as sharks — the player is one of them, the rest swim on their own
+  const floorLimit = bgCache.seaFloorY - 10;
+  aiOctopuses = [];
+  const aiSpeed = U() * 0.30 * (1 + (n - 1) * 0.04);
+  for (let i = 1; i < sc; i++) {
+    const x = 40 + Math.random() * (W - 80);
+    const y = HUD_TOP + 40 + Math.random() * (floorLimit - HUD_TOP - 40);
+    aiOctopuses.push(makeAIOctopus(x, y, aiSpeed, i - 1));
+  }
+
+  creatures = [];
+  const total = creatureCountFor(n), cSpeed = creatureSpeedFor(n);
+  const fishN = Math.round(total * 0.5), shrimpN = Math.round(total * 0.3), crabN = Math.max(0, total - fishN - shrimpN);
+  for (let i = 0; i < fishN; i++) creatures.push(makeFish(40 + Math.random() * (W - 80), HUD_TOP + 40 + Math.random() * (floorLimit - HUD_TOP - 40), cSpeed));
+  for (let i = 0; i < shrimpN; i++) creatures.push(makeShrimp(40 + Math.random() * (W - 80), HUD_TOP + 40 + Math.random() * (floorLimit - HUD_TOP - 40), cSpeed));
+  for (let i = 0; i < crabN; i++) creatures.push(makeCrab(40 + Math.random() * (W - 80), floorLimit - Math.random() * 20, cSpeed * 0.8));
+
+  state = 'play';
+  document.getElementById('hud').classList.remove('hidden');
+  updateHUD();
+}
+function newGame() {
+  player = makePlayer();
+  startLevel(1);
+}
+function updateHUD() {
+  document.getElementById('levelNum').textContent = level;
+  document.getElementById('youScore').textContent = teamScore();
+  document.getElementById('sharkScore').textContent = sharksScoreTotal;
+  document.getElementById('livesPill').textContent = '❤️'.repeat(Math.max(0, player.lives)) + '🖤'.repeat(Math.max(0, 3 - player.lives));
+}
+
+// ---------- Input ----------
+const keys = {};
+addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+let touch = null;
+function setTouch(e) {
+  const t = e.touches ? e.touches[0] : e;
+  const rect = canvas.getBoundingClientRect();
+  touch = { x: t.clientX - rect.left, y: t.clientY - rect.top };
+}
+canvas.addEventListener('touchstart', e => { e.preventDefault(); setTouch(e); }, { passive: false });
+canvas.addEventListener('touchmove', e => { e.preventDefault(); setTouch(e); }, { passive: false });
+canvas.addEventListener('touchend', e => { e.preventDefault(); touch = null; }, { passive: false });
+canvas.addEventListener('mousedown', e => { if (state === 'play') setTouch(e); });
+canvas.addEventListener('mousemove', e => { if (touch && state === 'play') setTouch(e); });
+addEventListener('mouseup', () => { touch = null; });
+
+// ---------- Update ----------
+function spawnInk(x, y, kind) {
+  const big = kind === 'burst';
+  const n = big ? 18 : 5;
+  const start = inkParticles.length;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, s = (big ? 70 : 40) * (0.4 + Math.random());
+    const life = big ? 1.1 + Math.random() * 0.3 : 0.45 + Math.random() * 0.2;
+    inkParticles.push({
+      x: x + Math.cos(a) * 4, y: y + Math.sin(a) * 4,
+      vx: Math.cos(a) * s, vy: Math.sin(a) * s - (big ? 20 : 10),
+      r0: big ? 4 : 2, maxR: big ? 28 + Math.random() * 24 : 12 + Math.random() * 10,
+      life, maxLife: life, peakAlpha: big ? 0.62 : 0.5,
+    });
+  }
+}
+function updateInk(dt) {
+  for (const p of inkParticles) {
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.94; p.vy *= 0.94;
+    p.life -= dt;
+  }
+  inkParticles = inkParticles.filter(p => p.life > 0);
+}
+
+function updateCreature(c, dt) {
+  if (!c.alive) return;
+  if (c.type === 'crab') {
+    c.scuttleT -= dt;
+    if (c.scuttleT <= 0) { c.dir *= -1; c.scuttleT = 0.8 + Math.random() * 1.5; }
+    c.x += c.dir * c.speed * dt;
+    c.phase += dt * 6;
+    const margin = c.r;
+    if (c.x < margin) { c.x = margin; c.dir = 1; }
+    if (c.x > W - margin) { c.x = W - margin; c.dir = -1; }
+  } else {
+    c.wanderT -= dt;
+    if (c.wanderT <= 0) { c.dir += (Math.random() - 0.5) * 2.4; c.wanderT = 1 + Math.random() * 2; }
+    if (Math.random() < dt * 3) {
+      let bestD = c.r * 3.5, threat = null;
+      const check = (tx, ty) => { const d = Math.hypot(tx - c.x, ty - c.y); if (d < bestD) { bestD = d; threat = { tx, ty }; } };
+      check(player.x, player.y);
+      for (const s of sharks) check(s.x, s.y);
+      if (threat) c.dir = Math.atan2(c.y - threat.ty, c.x - threat.tx);
+    }
+    c.x += Math.cos(c.dir) * c.speed * dt;
+    c.y += Math.sin(c.dir) * c.speed * dt;
+    c.phase += dt * 4;
+    const margin = c.r;
+    const floorLimit = bgCache.seaFloorY - 10;
+    if (c.x < margin) { c.x = margin; c.dir = Math.PI - c.dir; }
+    if (c.x > W - margin) { c.x = W - margin; c.dir = Math.PI - c.dir; }
+    if (c.y < HUD_TOP + margin) { c.y = HUD_TOP + margin; c.dir = -c.dir; }
+    if (c.y > floorLimit) { c.y = floorLimit; c.dir = -c.dir; }
+  }
+}
+
+function eatByPlayer(c) {
+  c.alive = false;
+  player.score++;
+  player.totalEaten++;
+  player.gulp = 1;
+  const GROWTH_PER_EAT = 0.35, GROWTH_CAP = 1.6;
+  player.r = Math.min(player.baseR * GROWTH_CAP, player.baseR + player.totalEaten * GROWTH_PER_EAT);
+  player.segCount = Math.min(9, 6 + Math.floor(player.totalEaten / 10));
+  eatSound();
+  updateHUD();
+}
+function eatByShark(shark, c) {
+  c.alive = false;
+  sharksScoreTotal++;
+  updateHUD();
+}
+function eatByAIOctopus(o, c) {
+  c.alive = false;
+  o.score++;
+  o.totalEaten++;
+  o.gulp = 1;
+  const GROWTH_PER_EAT = 0.35, GROWTH_CAP = 1.6;
+  o.r = Math.min(o.baseR * GROWTH_CAP, o.baseR + o.totalEaten * GROWTH_PER_EAT);
+  o.segCount = Math.min(9, 6 + Math.floor(o.totalEaten / 10));
+  updateHUD();
+}
+function resolveEating() {
+  for (const c of creatures) {
+    if (!c.alive) continue;
+    let winner = null, winnerKind = null, winnerDist = Infinity;
+    const pd = Math.hypot(c.x - player.x, c.y - player.y);
+    if (pd < player.r * 0.9 + c.r) { winner = player; winnerKind = 'player'; winnerDist = pd; }
+    for (const o of aiOctopuses) {
+      const od = Math.hypot(c.x - o.x, c.y - o.y);
+      if (od < o.r * 0.9 + c.r && od < winnerDist) { winner = o; winnerKind = 'ai'; winnerDist = od; }
+    }
+    for (const s of sharks) {
+      const sd = Math.hypot(c.x - s.x, c.y - s.y);
+      if (sd < s.r * 0.85 + c.r && sd < winnerDist) { winner = s; winnerKind = 'shark'; winnerDist = sd; }
+    }
+    if (winnerKind === 'player') eatByPlayer(c);
+    else if (winnerKind === 'ai') eatByAIOctopus(winner, c);
+    else if (winnerKind === 'shark') eatByShark(winner, c);
+  }
+}
+
+function handleCatch() {
+  player.lives--;
+  player.caught = true;
+  state = 'caught';
+  spawnInk(player.x, player.y, 'burst');
+  caughtSound();
+  updateHUD();
+  setTimeout(() => {
+    if (player.lives <= 0) {
+      state = 'gameOver';
+      document.getElementById('gameOverScreen').classList.remove('hidden');
+    } else {
+      player.x = W / 2; player.y = H * 0.5;
+      player.invuln = 1.6;
+      player.caught = false;
+      state = 'play';
+    }
+  }, 900);
+}
+
+function showWinOverlay(action, stars) {
+  winAction = action;
+  const titleEl = document.getElementById('winTitle');
+  const subEl = document.getElementById('winSub');
+  const btnEl = document.getElementById('winActionBtn');
+  const starRow = document.getElementById('starRow');
+  if (action === 'next') {
+    titleEl.textContent = ['Level Complete!', 'Yummy work!', 'You out-ate the sharks!'][Math.floor(Math.random() * 3)];
+    subEl.textContent = 'Octopuses: ' + teamScore() + '  ·  Sharks: ' + sharksScoreTotal;
+    btnEl.textContent = 'Next Level ▶';
+    starRow.classList.remove('hidden');
+    for (let i = 1; i <= 3; i++) document.getElementById('star' + i).classList.toggle('dim', i > stars);
+  } else {
+    titleEl.textContent = 'So close!';
+    subEl.textContent = 'The sharks nibbled a bit more this time (Octopuses: ' + teamScore() + ' · Sharks: ' + sharksScoreTotal + '). Let\'s try again!';
+    btnEl.textContent = 'Retry Level ▶';
+    starRow.classList.add('hidden');
+  }
+  document.getElementById('winScreen').classList.remove('hidden');
+}
+function doLevelComplete() {
+  state = 'levelComplete';
+  levelUpSound();
+  showWinOverlay('next', starsFor(teamScore(), sharksScoreTotal));
+}
+function doRetryLevel() {
+  state = 'retryLevel';
+  showWinOverlay('retry', 0);
+}
+
+function update(dt) {
+  if (bgCache) updateBG(dt);
+  updateInk(dt);
+  if (state !== 'play') return;
+
+  // player movement
+  let dx = 0, dy = 0;
+  if (keys['arrowleft'] || keys['a']) dx -= 1;
+  if (keys['arrowright'] || keys['d']) dx += 1;
+  if (keys['arrowup'] || keys['w']) dy -= 1;
+  if (keys['arrowdown'] || keys['s']) dy += 1;
+  if (touch) {
+    const tx = touch.x - player.x, ty = touch.y - player.y, d = Math.hypot(tx, ty);
+    if (d > 6) { dx = tx / d; dy = ty / d; }
+  }
+  const mag = Math.hypot(dx, dy);
+  player.moving = mag > 0.01;
+  if (player.moving) {
+    const ndx = dx / mag, ndy = dy / mag;
+    const speed = U() * 0.42;
+    player.x += ndx * speed * dt;
+    player.y += ndy * speed * dt;
+  }
+  player.phase += dt * (player.moving ? 6.5 : 2.2);
+  player.gulp = Math.max(0, player.gulp - dt * 2.5);
+  player.invuln = Math.max(0, player.invuln - dt);
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+  player.y = Math.max(HUD_TOP + player.r, Math.min(H - player.r, player.y));
+
+  // sharks
+  let caughtThisFrame = false;
+  const closeThresh = U() * 0.35;
+  for (const s of sharks) {
+    s.stateCheckT -= dt;
+    if (s.stateCheckT <= 0) {
+      s.stateCheckT = 0.5 + Math.random() * 0.4;
+      if (level < HUNT_LEVEL) s.aiState = 'patrol';
+      else {
+        const d = Math.hypot(s.x - player.x, s.y - player.y);
+        s.aiState = (d < closeThresh || Math.random() < huntChanceFor(level)) ? 'hunt' : 'patrol';
+      }
+    }
+    if (s.aiState === 'hunt') {
+      // flank at a different angle per shark so hunting sharks fan out instead of converging on one path
+      const flankOffset = (s.flankIndex - (sharks.length - 1) / 2) * 0.5;
+      const targetAngle = Math.atan2(player.y - s.y, player.x - s.x) + flankOffset;
+      s.dir = lerpAngle(s.dir, targetAngle, dt * 3.5);
+      const spd = s.speed * 1.15;
+      s.x += Math.cos(s.dir) * spd * dt; s.y += Math.sin(s.dir) * spd * dt;
+    } else {
+      let target = null, bestD = s.r * 2.2;
+      for (const c of creatures) {
+        if (!c.alive) continue;
+        const d = Math.hypot(c.x - s.x, c.y - s.y);
+        if (d < bestD) { bestD = d; target = c; }
+      }
+      if (target) {
+        const targetAngle = Math.atan2(target.y - s.y, target.x - s.x);
+        s.dir = lerpAngle(s.dir, targetAngle, dt * 2.2);
+      } else if (Math.random() < dt * 1.2) {
+        s.dir += (Math.random() - 0.5) * 1.4;
+      }
+      s.x += Math.cos(s.dir) * s.speed * dt; s.y += Math.sin(s.dir) * s.speed * dt;
+    }
+    s.wob += dt * 6;
+    const margin = s.r;
+    if (s.x < margin) { s.x = margin; s.dir = Math.PI - s.dir; }
+    if (s.x > W - margin) { s.x = W - margin; s.dir = Math.PI - s.dir; }
+    if (s.y < margin + HUD_TOP) { s.y = margin + HUD_TOP; s.dir = -s.dir; }
+    if (s.y > H - margin) { s.y = H - margin; s.dir = -s.dir; }
+
+    s.nearMissCooldown = Math.max(0, s.nearMissCooldown - dt);
+    if (player.invuln <= 0 && !player.caught) {
+      const d = Math.hypot(s.x - player.x, s.y - player.y);
+      const catchR = s.r * 0.8 + player.r * 0.75;
+      const nearR = s.r * 0.8 + player.r * 1.6;
+      if (d < nearR && d >= catchR && s.nearMissCooldown <= 0) {
+        spawnInk(player.x, player.y, 'puff');
+        s.nearMissCooldown = 1.2;
+      }
+      if (d < catchR && !caughtThisFrame) {
+        caughtThisFrame = true;
+        handleCatch();
+      }
+    }
+  }
+
+  // keep sharks from ever overlapping each other — push apart and nudge headings so they take separate paths.
+  // several passes so 3+ mutually-close sharks fully resolve, not just the last pair checked.
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < sharks.length; i++) {
+      for (let j = i + 1; j < sharks.length; j++) {
+        const a = sharks[i], b = sharks[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        const minD = a.r + b.r;
+        if (d < minD) {
+          if (d < 0.001) { const ra = Math.random() * 6.28; dx = Math.cos(ra); dy = Math.sin(ra); d = 1; }
+          const push = (minD - d) / 2;
+          const nx = dx / d, ny = dy / d;
+          a.x -= nx * push; a.y -= ny * push;
+          b.x += nx * push; b.y += ny * push;
+          if (pass === 0) {
+            a.dir = lerpAngle(a.dir, Math.atan2(-ny, -nx), 0.3);
+            b.dir = lerpAngle(b.dir, Math.atan2(ny, nx), 0.3);
+          }
+        }
+      }
+    }
+  }
+  for (const s of sharks) {
+    s.x = Math.max(s.r, Math.min(W - s.r, s.x));
+    s.y = Math.max(s.r + HUD_TOP, Math.min(H - s.r, s.y));
+  }
+  // AI-controlled octopuses
+  for (const o of aiOctopuses) updateAIOctopus(o, dt);
+
+  // creatures
+  for (const c of creatures) updateCreature(c, dt);
+
+  // eating competition
+  resolveEating();
+
+  // level end check
+  if (!levelEnding && creatures.length && creatures.every(c => !c.alive)) {
+    levelEnding = true;
+    setTimeout(() => {
+      if (teamScore() > sharksScoreTotal) doLevelComplete();
+      else doRetryLevel();
+    }, 500);
+  }
+}
+
+function updateAIOctopus(o, dt) {
+  let target = null, bestD = o.r * 8;
+  for (const c of creatures) {
+    if (!c.alive) continue;
+    const d = Math.hypot(c.x - o.x, c.y - o.y);
+    if (d < bestD) { bestD = d; target = c; }
+  }
+  if (target) {
+    const targetAngle = Math.atan2(target.y - o.y, target.x - o.x);
+    o.dir = lerpAngle(o.dir, targetAngle, dt * 2.6);
+    o.moving = true;
+  } else {
+    o.wanderT -= dt;
+    if (o.wanderT <= 0) { o.dir += (Math.random() - 0.5) * 2; o.wanderT = 1 + Math.random() * 2; }
+    o.moving = true;
+  }
+  o.x += Math.cos(o.dir) * o.speed * dt;
+  o.y += Math.sin(o.dir) * o.speed * dt;
+  o.phase += dt * (o.moving ? 6.5 : 2.2);
+  o.gulp = Math.max(0, o.gulp - dt * 2.5);
+  const margin = o.r;
+  if (o.x < margin) { o.x = margin; o.dir = Math.PI - o.dir; }
+  if (o.x > W - margin) { o.x = W - margin; o.dir = Math.PI - o.dir; }
+  if (o.y < HUD_TOP + margin) { o.y = HUD_TOP + margin; o.dir = -o.dir; }
+  if (o.y > H - margin) { o.y = H - margin; o.dir = -o.dir; }
+}
+
+// ---------- Draw: creatures ----------
+function drawFish(c) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.rotate(c.dir);
+  const r = c.r;
+  const tailWag = Math.sin(c.phase * 8) * 0.4;
+  poly([[-r * 1.1, 0], [-r * 1.9, -r * 0.7 + tailWag * r * 0.3], [-r * 1.9, r * 0.7 + tailWag * r * 0.3]], shade(c.color, -0.12));
+  ctx.fillStyle = c.color;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 1.15, r * 0.8, 0, 0, 6.28); ctx.fill();
+  poly([[-r * 0.1, -r * 0.75], [r * 0.25, -r * 1.25], [r * 0.5, -r * 0.7]], shade(c.color, 0.1));
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(r * 0.55, -r * 0.12, r * 0.28, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#123a44'; ctx.beginPath(); ctx.arc(r * 0.62, -r * 0.12, r * 0.13, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = shade(c.color, -0.3); ctx.lineWidth = Math.max(1, r * 0.08); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(r * 0.85, r * 0.15, r * 0.25, 0.2, 1.3); ctx.stroke();
+  ctx.restore();
+}
+function drawShrimp(c) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.rotate(c.dir);
+  const r = c.r, curl = Math.sin(c.phase * 3) * 0.15, col = c.color;
+  ctx.strokeStyle = col; ctx.lineWidth = r * 0.9; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.3, 0);
+  ctx.quadraticCurveTo(0, -r * 1.4 - curl * r, r * 1.2, -r * 0.2);
+  ctx.stroke();
+  ctx.strokeStyle = shade(col, -0.2); ctx.lineWidth = Math.max(1, r * 0.14);
+  for (let i = 1; i <= 3; i++) {
+    const t = i / 4;
+    const px = -r * 1.3 + t * (r * 2.5), py = -Math.sin(t * 3.14) * r * 1.2;
+    ctx.beginPath(); ctx.arc(px, py, r * 0.5, 0, 6.28); ctx.stroke();
+  }
+  poly([[r * 1.2, -r * 0.2], [r * 1.7, -r * 0.6], [r * 1.55, 0], [r * 1.7, r * 0.4]], shade(col, -0.1));
+  ctx.fillStyle = '#123a44'; ctx.beginPath(); ctx.arc(-r * 1.25, -r * 0.15, r * 0.18, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = shade(col, -0.25); ctx.lineWidth = Math.max(1, r * 0.08);
+  ctx.beginPath(); ctx.moveTo(-r * 1.3, -r * 0.1); ctx.lineTo(-r * 2.3, -r * 0.9); ctx.stroke();
+  ctx.restore();
+}
+function drawCrab(c) {
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.scale(c.dir < 0 ? -1 : 1, 1);
+  const r = c.r, legPhase = c.phase, col = c.color;
+  ctx.strokeStyle = shade(col, -0.25); ctx.lineWidth = Math.max(1, r * 0.16); ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const lx = -r * 0.5 + i * r * 0.5;
+    const wig = Math.sin(legPhase * 6 + i) * 0.3;
+    ctx.beginPath(); ctx.moveTo(lx, r * 0.5); ctx.lineTo(lx + r * 0.25, r * 0.9 + wig * r * 0.2); ctx.stroke();
+  }
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.72, 0, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = shade(col, -0.2); ctx.lineWidth = Math.max(1, r * 0.15);
+  ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.5); ctx.lineTo(-r * 0.35, -r * 0.9); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(r * 0.3, -r * 0.5); ctx.lineTo(r * 0.35, -r * 0.9); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(-r * 0.35, -r * 0.95, r * 0.22, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(r * 0.35, -r * 0.95, r * 0.22, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#123a44';
+  ctx.beginPath(); ctx.arc(-r * 0.35, -r * 0.95, r * 0.1, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(r * 0.35, -r * 0.95, r * 0.1, 0, 6.28); ctx.fill();
+  const clawWave = Math.sin(legPhase * 5) * 0.2;
+  ctx.fillStyle = shade(col, 0.08);
+  ctx.save(); ctx.translate(-r * 1.1, -r * 0.1); ctx.rotate(-0.3 + clawWave);
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 0.5, r * 0.32, 0, 0, 6.28); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.translate(r * 1.1, -r * 0.1); ctx.rotate(0.3 - clawWave);
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 0.5, r * 0.32, 0, 0, 6.28); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+// ---------- Draw: shark ----------
+function drawShark(s) {
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.dir);
+  const r = s.r;
+  const wag = Math.sin(s.wob) * 0.35;
+  ctx.save(); ctx.translate(-r * 1.3, 0); ctx.rotate(wag);
+  poly([[0, 0], [-r * 0.9, -r * 0.6], [-r * 0.7, 0], [-r * 0.9, r * 0.6]], shade(SHARK_COLOR, -0.15));
+  ctx.restore();
+  const grad = ctx.createLinearGradient(-r, -r * 0.6, r, r * 0.6);
+  grad.addColorStop(0, shade(SHARK_COLOR, 0.12)); grad.addColorStop(1, shade(SHARK_COLOR, -0.08));
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 1.25, r * 0.72, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#eef9fb';
+  ctx.beginPath(); ctx.ellipse(r * 0.1, r * 0.32, r * 0.9, r * 0.32, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = shade(SHARK_COLOR, -0.1);
+  poly([[-r * 0.1, -r * 0.6], [r * 0.15, -r * 1.25], [r * 0.5, -r * 0.55]], shade(SHARK_COLOR, -0.1));
+  ctx.strokeStyle = shade(SHARK_COLOR, -0.3); ctx.lineWidth = Math.max(1, r * 0.05);
+  ctx.beginPath(); ctx.arc(r * 0.95, r * 0.1, r * 0.35, 0.2, 1.3); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 3; i++) rr(r * 0.85 + i * r * 0.16, r * 0.28, r * 0.1, r * 0.12, r * 0.03);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(r * 0.55, -r * 0.28, r * 0.26, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#123a44';
+  ctx.beginPath(); ctx.arc(r * 0.6, -r * 0.28, r * 0.13, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(r * 0.63, -r * 0.32, r * 0.05, 0, 6.28); ctx.fill();
+  ctx.restore();
+}
+
+// ---------- Draw: octopus ----------
+function tentaclePos(p, baseAngle, t, idx) {
+  const len = p.r * 2.1;
+  const bx = Math.cos(baseAngle) * len * t;
+  const by = Math.sin(baseAngle) * len * t;
+  const perpX = -Math.sin(baseAngle), perpY = Math.cos(baseAngle);
+  const ampScale = p.moving ? 1 : 0.32;
+  const amp = p.r * 0.6 * t * ampScale;
+  const wave = Math.sin(p.phase * 2.4 + idx * 0.9 + t * 5.2) * amp;
+  return [bx + perpX * wave, by + perpY * wave];
+}
+function drawOctopus(p) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(1 + p.gulp * 0.16, 1 - p.gulp * 0.2);
+
+  const base = p.color || OCTOPUS_COLOR;
+  const tCount = 8;
+  for (let i = 0; i < tCount; i++) {
+    const baseAngle = (i / tCount) * 6.28 + Math.PI / 2;
+    for (let s = p.segCount; s >= 1; s--) {
+      const t = s / p.segCount;
+      const [x, y] = tentaclePos(p, baseAngle, t, i);
+      const rad = p.r * 0.34 * (1 - t * 0.7);
+      ctx.fillStyle = shade(base, -0.05 - t * 0.15);
+      ctx.beginPath(); ctx.arc(x, y, Math.max(2, rad), 0, 6.28); ctx.fill();
+      if (s % 2 === 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath(); ctx.arc(x, y, Math.max(1, rad * 0.35), 0, 6.28); ctx.fill();
+      }
+    }
+  }
+
+  const headR = p.r * 0.95;
+  const g = ctx.createRadialGradient(-headR * 0.35, -headR * 0.4, headR * 0.1, 0, 0, headR);
+  g.addColorStop(0, shade(base, 0.32)); g.addColorStop(0.6, base); g.addColorStop(1, shade(base, -0.18));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, headR, 0, 6.28); ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,140,160,0.35)';
+  ctx.beginPath(); ctx.arc(-headR * 0.55, headR * 0.18, headR * 0.16, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(headR * 0.55, headR * 0.18, headR * 0.16, 0, 6.28); ctx.fill();
+
+  const eyeY = -headR * 0.08, eyeDX = headR * 0.38;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.ellipse(-eyeDX, eyeY, headR * 0.24, headR * 0.28, 0, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(eyeDX, eyeY, headR * 0.24, headR * 0.28, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#22303a';
+  ctx.beginPath(); ctx.arc(-eyeDX + headR * 0.04, eyeY + headR * 0.03, headR * 0.12, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(eyeDX + headR * 0.04, eyeY + headR * 0.03, headR * 0.12, 0, 6.28); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(-eyeDX + headR * 0.09, eyeY - headR * 0.04, headR * 0.05, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(eyeDX + headR * 0.09, eyeY - headR * 0.04, headR * 0.05, 0, 6.28); ctx.fill();
+
+  const mouthOpen = Math.min(1, p.gulp * 1.6);
+  ctx.fillStyle = '#5a3a86';
+  ctx.beginPath();
+  ctx.ellipse(0, headR * 0.42, headR * (0.12 + mouthOpen * 0.16), headR * (0.08 + mouthOpen * 0.18), 0, 0, 6.28);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ---------- Draw: ink particles ----------
+function drawInkCloud() {
+  for (const p of inkParticles) {
+    const prog = 1 - p.life / p.maxLife;
+    const r = p.r0 + (p.maxR - p.r0) * prog;
+    const alpha = Math.max(0, (1 - prog) * p.peakAlpha);
+    ctx.fillStyle = 'rgba(30,20,45,' + alpha.toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0, r), 0, 6.28); ctx.fill();
+  }
+}
+
+function draw() {
+  drawBackground();
+  if (state === 'start') return;
+  const sortedCreatures = creatures.filter(c => c.alive).sort((a, b) => a.y - b.y);
+  for (const c of sortedCreatures) {
+    if (c.type === 'fish') drawFish(c);
+    else if (c.type === 'shrimp') drawShrimp(c);
+    else drawCrab(c);
+  }
+  const sortedOthers = [...sharks, ...aiOctopuses].sort((a, b) => a.y - b.y);
+  for (const e of sortedOthers) {
+    if (e.kind === 'shark') drawShark(e);
+    else drawOctopus(e);
+  }
+  drawInkCloud();
+  if (player) {
+    ctx.save();
+    let alpha = 1;
+    if (player.invuln > 0) alpha = Math.sin(performance.now() / 1000 * 20) > 0 ? 1 : 0.35;
+    if (player.caught) alpha = Math.min(alpha, 0.3);
+    ctx.globalAlpha = alpha;
+    drawOctopus(player);
+    ctx.restore();
+  }
+}
+
+// ---------- Loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ---------- UI wiring ----------
+document.getElementById('startBtn').addEventListener('click', () => {
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  document.getElementById('startScreen').classList.add('hidden');
+  newGame();
+});
+document.getElementById('winActionBtn').addEventListener('click', () => {
+  document.getElementById('winScreen').classList.add('hidden');
+  if (winAction === 'next') startLevel(level + 1);
+  else startLevel(level);
+});
+document.getElementById('tryAgainBtn').addEventListener('click', () => {
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  newGame();
+});
+
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
