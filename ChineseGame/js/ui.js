@@ -4,7 +4,7 @@
  */
 (function () {
   const root = () => document.getElementById("app");
-  const APP_VERSION = "v18"; // shown in the footer so we can confirm the cache is fresh
+  const APP_VERSION = "v19"; // shown in the footer so we can confirm the cache is fresh
 
   const BADGES = {
     "first-steps": { icon: "🐣", name: "First Steps", desc: "Answered your first question" },
@@ -124,15 +124,11 @@
 
         ${audioWarn}
 
-        <div class="hero">
-          ${mascot("happy", "你好! Let's play!")}
-        </div>
-
-        ${featuredIdiomCard()}
-        ${readingCard()}
-
         <h2 class="section-title">Choose a level</h2>
         <div class="hsk-grid">${levelCards}</div>
+
+        ${featuredIdiomCard()}
+        ${readingCard(ctx)}
 
         <button class="arcade-cta" id="arcadeBtn">
           <span class="arcade-title">⚡ Arcade Rush</span>
@@ -202,17 +198,19 @@
     if (readingBtn) readingBtn.addEventListener("click", ctx.onReading);
   }
 
-  // Home card that opens the Reading section (a list of short stories).
-  function readingCard() {
-    const list = window.READING_DATA || [];
-    if (!list.length) return "";
+  // Home card that opens the Reading section. Stories are matched to the HSK
+  // level the user picked above, so the count follows the chosen level.
+  function readingCard(ctx) {
+    const all = window.READING_DATA || [];
+    if (!all.length) return "";
+    const n = all.filter((p) => p.level === ctx.selectedHsk).length;
     return `
       <button class="reading-cta" id="readingBtn">
         <span class="reading-emoji">📖</span>
         <span class="reading-cta-text">
           <b>📖 Reading</b>
           <span class="reading-zh">读一读小故事</span>
-          <small>${list.length} short stories · tap to read &amp; listen</small>
+          <small>${n} short ${n === 1 ? "story" : "stories"} · HSK ${ctx.selectedHsk} · tap to read</small>
         </span>
         <span class="idiom-go">→</span>
       </button>`;
@@ -1294,8 +1292,13 @@
   function stopRead() { if (readStop) readStop(); }
 
   function renderReadingList(ctx) {
-    const list = window.READING_DATA || [];
-    const cards = list.map((p, i) => `
+    const all = window.READING_DATA || [];
+    const hsk = ctx.selectedHsk;
+    // keep each story's index into the global array so the reader opens the right one
+    let entries = all.map((p, i) => ({ p, i })).filter((e) => e.p.level === hsk);
+    if (!entries.length) entries = all.map((p, i) => ({ p, i }));
+
+    const cards = entries.map(({ p, i }) => `
       <button class="read-item" data-i="${i}">
         <span class="read-item-emoji">${p.emoji || "📖"}</span>
         <span class="read-item-text">
@@ -1309,10 +1312,10 @@
       <div class="lesson reading-screen">
         <div class="lesson-top">
           <button class="quit" id="quitBtn" title="Back home">✕</button>
-          <div class="il-tag">📖 Reading · 阅读</div>
+          <div class="il-tag">📖 Reading · HSK ${hsk}</div>
         </div>
         ${mascot("happy", "读一读!")}
-        <p class="hint center">Pick a short story to read and hear</p>
+        <p class="hint center">HSK ${hsk} stories — pick one to read and hear</p>
         <div class="read-list">${cards}</div>
       </div>`;
 

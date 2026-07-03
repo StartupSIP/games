@@ -331,4 +331,136 @@ window.READING_DATA = [
       { hanzi: "晚上我们一起吃晚饭,很开心。", pinyin: "wǎn shang wǒ men yì qǐ chī wǎn fàn, hěn kāi xīn.", en: "In the evening we eat dinner together — so happy." },
     ],
   },
+
+  /* ---- HSK 1 (more) ---- */
+  {
+    title: "我的猫", titleEn: "My Cat", level: 1, emoji: "🐱",
+    lines: [
+      { hanzi: "我有一只小猫。", pinyin: "wǒ yǒu yì zhī xiǎo māo.", en: "I have a little cat." },
+      { hanzi: "它爱喝水。", pinyin: "tā ài hē shuǐ.", en: "It loves to drink water." },
+      { hanzi: "我很爱它。", pinyin: "wǒ hěn ài tā.", en: "I love it very much." },
+    ],
+  },
+  {
+    title: "喝茶", titleEn: "Tea Time", level: 1, emoji: "🍵",
+    lines: [
+      { hanzi: "妈妈爱喝茶。", pinyin: "mā ma ài hē chá.", en: "Mom loves to drink tea." },
+      { hanzi: "我爱喝水。", pinyin: "wǒ ài hē shuǐ.", en: "I love to drink water." },
+      { hanzi: "我们是一家人。", pinyin: "wǒ men shì yì jiā rén.", en: "We are one family." },
+    ],
+  },
+
+  /* ---- HSK 2 (more) ---- */
+  {
+    title: "早饭", titleEn: "Breakfast", level: 2, emoji: "🥚",
+    lines: [
+      { hanzi: "今天我吃鸡蛋和苹果。", pinyin: "jīn tiān wǒ chī jī dàn hé píng guǒ.", en: "Today I eat eggs and apples." },
+      { hanzi: "我也喝牛奶。", pinyin: "wǒ yě hē niú nǎi.", en: "I also drink milk." },
+      { hanzi: "很好吃!", pinyin: "hěn hǎo chī!", en: "Very tasty!" },
+    ],
+  },
+  {
+    title: "好天气", titleEn: "Nice Weather", level: 2, emoji: "🌤️",
+    lines: [
+      { hanzi: "今天天气很好。", pinyin: "jīn tiān tiān qì hěn hǎo.", en: "The weather is nice today." },
+      { hanzi: "我和朋友去玩。", pinyin: "wǒ hé péng you qù wán.", en: "I go out to play with a friend." },
+      { hanzi: "我们很高兴。", pinyin: "wǒ men hěn gāo xìng.", en: "We are very happy." },
+    ],
+  },
+
+  /* ---- HSK 3 (more) ---- */
+  {
+    title: "生日礼物", titleEn: "A Birthday Gift", level: 3, emoji: "🎁",
+    lines: [
+      { hanzi: "今天是我的生日。", pinyin: "jīn tiān shì wǒ de shēng rì.", en: "Today is my birthday." },
+      { hanzi: "朋友送我一个礼物。", pinyin: "péng you sòng wǒ yí gè lǐ wù.", en: "A friend gives me a gift." },
+      { hanzi: "我非常高兴。", pinyin: "wǒ fēi cháng gāo xìng.", en: "I am very happy." },
+    ],
+  },
+  {
+    title: "听音乐", titleEn: "Listening to Music", level: 3, emoji: "🎵",
+    lines: [
+      { hanzi: "我喜欢听音乐。", pinyin: "wǒ xǐ huan tīng yīn yuè.", en: "I like listening to music." },
+      { hanzi: "音乐让我很快乐。", pinyin: "yīn yuè ràng wǒ hěn kuài lè.", en: "Music makes me happy." },
+      { hanzi: "这对我很重要。", pinyin: "zhè duì wǒ hěn zhòng yào.", en: "This is important to me." },
+    ],
+  },
+
+  /* ---- HSK 4 ---- */
+  {
+    title: "新工作", titleEn: "A New Job", level: 4, emoji: "💼",
+    lines: [
+      { hanzi: "我找到了一个新工作。", pinyin: "wǒ zhǎo dào le yí gè xīn gōng zuò.", en: "I found a new job." },
+      { hanzi: "同事们都很热情。", pinyin: "tóng shì men dōu hěn rè qíng.", en: "My colleagues are all warm and friendly." },
+      { hanzi: "经理也常常鼓励我。", pinyin: "jīng lǐ yě cháng cháng gǔ lì wǒ.", en: "The manager often encourages me too." },
+    ],
+  },
+  {
+    title: "保护环境", titleEn: "Protect the Environment", level: 4, emoji: "🌍",
+    lines: [
+      { hanzi: "保护环境非常重要。", pinyin: "bǎo hù huán jìng fēi cháng zhòng yào.", en: "Protecting the environment is very important." },
+      { hanzi: "我们要保护地球。", pinyin: "wǒ men yào bǎo hù dì qiú.", en: "We should protect the earth." },
+      { hanzi: "这是每个人的责任。", pinyin: "zhè shì měi gè rén de zé rèn.", en: "This is everyone's responsibility." },
+    ],
+  },
+  {
+    title: "购物", titleEn: "Shopping", level: 4, emoji: "🛍️",
+    lines: [
+      { hanzi: "这家店的顾客很多。", pinyin: "zhè jiā diàn de gù kè hěn duō.", en: "This shop has many customers." },
+      { hanzi: "东西又好又便宜。", pinyin: "dōng xi yòu hǎo yòu pián yi.", en: "The things are both good and cheap." },
+      { hanzi: "大家都很满意。", pinyin: "dà jiā dōu hěn mǎn yì.", en: "Everyone is very satisfied." },
+    ],
+  },
+
+  /* ---- HSK 5 ---- */
+  {
+    title: "梦想", titleEn: "Dreams", level: 5, emoji: "🌟",
+    lines: [
+      { hanzi: "每个人都有自己的梦想。", pinyin: "měi gè rén dōu yǒu zì jǐ de mèng xiǎng.", en: "Everyone has their own dream." },
+      { hanzi: "实现梦想需要努力。", pinyin: "shí xiàn mèng xiǎng xū yào nǔ lì.", en: "Realizing a dream takes effort." },
+      { hanzi: "也需要一点运气。", pinyin: "yě xū yào yì diǎn yùn qì.", en: "And a bit of luck too." },
+    ],
+  },
+  {
+    title: "平衡生活", titleEn: "Work-Life Balance", level: 5, emoji: "⚖️",
+    lines: [
+      { hanzi: "提高效率很重要。", pinyin: "tí gāo xiào lǜ hěn zhòng yào.", en: "Improving efficiency is important." },
+      { hanzi: "我们要平衡工作和生活。", pinyin: "wǒ men yào píng héng gōng zuò hé shēng huó.", en: "We should balance work and life." },
+      { hanzi: "这样才能更快乐。", pinyin: "zhè yàng cái néng gèng kuài lè.", en: "Only then can we be happier." },
+    ],
+  },
+  {
+    title: "陌生的城市", titleEn: "A New City", level: 5, emoji: "🧳",
+    lines: [
+      { hanzi: "去陌生的地方旅行很有意思。", pinyin: "qù mò shēng de dì fang lǚ xíng hěn yǒu yì si.", en: "Traveling to unfamiliar places is interesting." },
+      { hanzi: "它让我们更灵活。", pinyin: "tā ràng wǒ men gèng líng huó.", en: "It makes us more flexible." },
+      { hanzi: "也更了解世界。", pinyin: "yě gèng liǎo jiě shì jiè.", en: "And understand the world better." },
+    ],
+  },
+
+  /* ---- HSK 6 ---- */
+  {
+    title: "潜力", titleEn: "Potential", level: 6, emoji: "🚀",
+    lines: [
+      { hanzi: "每个人都有巨大的潜力。", pinyin: "měi gè rén dōu yǒu jù dà de qián lì.", en: "Everyone has huge potential." },
+      { hanzi: "只要顽强努力,就能成功。", pinyin: "zhǐ yào wán qiáng nǔ lì, jiù néng chéng gōng.", en: "With tenacious effort, one can succeed." },
+      { hanzi: "不要被困难局限。", pinyin: "bú yào bèi kùn nan jú xiàn.", en: "Don't be limited by difficulties." },
+    ],
+  },
+  {
+    title: "卓越的团队", titleEn: "An Outstanding Team", level: 6, emoji: "🤝",
+    lines: [
+      { hanzi: "卓越的团队需要凝聚力。", pinyin: "zhuó yuè de tuán duì xū yào níng jù lì.", en: "An outstanding team needs cohesion." },
+      { hanzi: "大家兼顾各自的责任。", pinyin: "dà jiā jiān gù gè zì de zé rèn.", en: "Everyone balances their own responsibilities." },
+      { hanzi: "一起实现共同的目标。", pinyin: "yì qǐ shí xiàn gòng tóng de mù biāo.", en: "Together they achieve a shared goal." },
+    ],
+  },
+  {
+    title: "城市枢纽", titleEn: "A City Hub", level: 6, emoji: "🏙️",
+    lines: [
+      { hanzi: "这座城市是重要的交通枢纽。", pinyin: "zhè zuò chéng shì shì zhòng yào de jiāo tōng shū niǔ.", en: "This city is an important transportation hub." },
+      { hanzi: "新的理念不断渗透到生活中。", pinyin: "xīn de lǐ niàn bú duàn shèn tòu dào shēng huó zhōng.", en: "New ideas continuously permeate daily life." },
+      { hanzi: "我们要审慎地面对变化。", pinyin: "wǒ men yào shěn shèn de miàn duì biàn huà.", en: "We should face change prudently." },
+    ],
+  },
 ];
