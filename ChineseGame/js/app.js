@@ -11,6 +11,7 @@
     onStart: startLesson,
     onArcade: startArcade,
     onIdiomLesson: openIdiomLesson,
+    onReading: openReading,
     onQuit: goHome,
     onAnswer: handleAnswer,
     onAgain: startLesson,
@@ -26,6 +27,11 @@
   function openIdiomLesson() {
     window.speechSynthesis && window.speechSynthesis.cancel();
     UI.renderIdiomLesson(ctx);
+  }
+
+  function openReading() {
+    window.speechSynthesis && window.speechSynthesis.cancel();
+    UI.renderReadingList(ctx);
   }
 
   function goHome() {

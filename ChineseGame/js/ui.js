@@ -4,7 +4,7 @@
  */
 (function () {
   const root = () => document.getElementById("app");
-  const APP_VERSION = "v17"; // shown in the footer so we can confirm the cache is fresh
+  const APP_VERSION = "v18"; // shown in the footer so we can confirm the cache is fresh
 
   const BADGES = {
     "first-steps": { icon: "🐣", name: "First Steps", desc: "Answered your first question" },
@@ -129,6 +129,7 @@
         </div>
 
         ${featuredIdiomCard()}
+        ${readingCard()}
 
         <h2 class="section-title">Choose a level</h2>
         <div class="hsk-grid">${levelCards}</div>
@@ -197,6 +198,24 @@
     if (scBtn) scBtn.addEventListener("click", () => { Audio2.unlock(); openSoundCheck(); });
     const idiomBtn = root().querySelector("#idiomBtn");
     if (idiomBtn) idiomBtn.addEventListener("click", ctx.onIdiomLesson);
+    const readingBtn = root().querySelector("#readingBtn");
+    if (readingBtn) readingBtn.addEventListener("click", ctx.onReading);
+  }
+
+  // Home card that opens the Reading section (a list of short stories).
+  function readingCard() {
+    const list = window.READING_DATA || [];
+    if (!list.length) return "";
+    return `
+      <button class="reading-cta" id="readingBtn">
+        <span class="reading-emoji">📖</span>
+        <span class="reading-cta-text">
+          <b>📖 Reading</b>
+          <span class="reading-zh">读一读小故事</span>
+          <small>${list.length} short stories · tap to read &amp; listen</small>
+        </span>
+        <span class="idiom-go">→</span>
+      </button>`;
   }
 
   // Home card that opens the interactive "成语 of the Day" lesson.
@@ -1269,6 +1288,120 @@
     setTimeout(() => Audio2.speak(it.hanzi), 350);
   }
 
+  /* ---------------- Reading section ---------------- */
+  let readStop = null; // when set, calling it cancels an in-progress "Read all"
+
+  function stopRead() { if (readStop) readStop(); }
+
+  function renderReadingList(ctx) {
+    const list = window.READING_DATA || [];
+    const cards = list.map((p, i) => `
+      <button class="read-item" data-i="${i}">
+        <span class="read-item-emoji">${p.emoji || "📖"}</span>
+        <span class="read-item-text">
+          <span class="read-item-zh">${esc(p.title)}</span>
+          <small>${esc(p.titleEn)} · HSK ${p.level} · ${p.lines.length} lines</small>
+        </span>
+        <span class="idiom-go">→</span>
+      </button>`).join("");
+
+    root().innerHTML = `
+      <div class="lesson reading-screen">
+        <div class="lesson-top">
+          <button class="quit" id="quitBtn" title="Back home">✕</button>
+          <div class="il-tag">📖 Reading · 阅读</div>
+        </div>
+        ${mascot("happy", "读一读!")}
+        <p class="hint center">Pick a short story to read and hear</p>
+        <div class="read-list">${cards}</div>
+      </div>`;
+
+    root().querySelector("#quitBtn").addEventListener("click", ctx.onHome);
+    root().querySelectorAll(".read-item").forEach((b) =>
+      b.addEventListener("click", () => renderReading(ctx, +b.dataset.i)));
+  }
+
+  function renderReading(ctx, idx) {
+    const list = window.READING_DATA || [];
+    const p = list[idx];
+    if (!p) return renderReadingList(ctx);
+
+    const lines = p.lines.map((ln, i) => `
+      <div class="read-line" data-i="${i}" data-play="${esc(ln.hanzi)}">
+        <div class="rl-hanzi">${esc(ln.hanzi)} <span class="rl-spk">🔊</span></div>
+        <div class="rl-py">${esc(ln.pinyin)}</div>
+        <div class="rl-en">${esc(ln.en)}</div>
+      </div>`).join("");
+
+    root().innerHTML = `
+      <div class="lesson reading-view show-py">
+        <div class="lesson-top">
+          <button class="quit" id="backBtn" title="Back to stories">←</button>
+          <div class="il-tag">${p.emoji} ${esc(p.title)} · ${esc(p.titleEn)}</div>
+        </div>
+        <div class="read-controls">
+          <button class="read-toggle on" id="togglePy">拼音 Pinyin</button>
+          <button class="read-toggle" id="toggleEn">A文 English</button>
+          <button class="read-all" id="readAll">▶︎ Read all</button>
+        </div>
+        <div class="qcard read-card">${lines}</div>
+        <div class="result-actions">
+          <button class="cta ghost" id="readHome">Done 👍</button>
+        </div>
+      </div>`;
+
+    const view = root().querySelector(".reading-view");
+    root().querySelector("#backBtn").addEventListener("click", () => { stopRead(); renderReadingList(ctx); });
+    root().querySelector("#readHome").addEventListener("click", () => { stopRead(); ctx.onHome(); });
+
+    const togglePy = root().querySelector("#togglePy");
+    const toggleEn = root().querySelector("#toggleEn");
+    togglePy.addEventListener("click", () => {
+      view.classList.toggle("show-py");
+      togglePy.classList.toggle("on", view.classList.contains("show-py"));
+    });
+    toggleEn.addEventListener("click", () => {
+      view.classList.toggle("show-en");
+      toggleEn.classList.toggle("on", view.classList.contains("show-en"));
+    });
+
+    // tap any line to hear just that line
+    const lineEls = Array.from(root().querySelectorAll(".read-line"));
+    lineEls.forEach((el) => el.addEventListener("click", () => {
+      stopRead();
+      lineEls.forEach((x) => x.classList.remove("reading-now"));
+      el.classList.add("reading-now");
+      SFX.tap();
+      Audio2.speak(el.dataset.play, { onend: () => el.classList.remove("reading-now") });
+    }));
+
+    // "Read all" — speak each line in sequence, highlighting as it goes
+    const readAllBtn = root().querySelector("#readAll");
+    readAllBtn.addEventListener("click", () => {
+      if (readStop) { stopRead(); return; }
+      readAllBtn.textContent = "⏹ Stop";
+      let cancelled = false;
+      readStop = () => {
+        cancelled = true;
+        lineEls.forEach((x) => x.classList.remove("reading-now"));
+        readAllBtn.textContent = "▶︎ Read all";
+        readStop = null;
+        window.speechSynthesis && window.speechSynthesis.cancel();
+      };
+      const step = (i) => {
+        if (cancelled) return;
+        if (i >= lineEls.length) { if (readStop) readStop(); return; }
+        lineEls.forEach((x) => x.classList.remove("reading-now"));
+        const el = lineEls[i];
+        el.classList.add("reading-now");
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        const advance = () => setTimeout(() => step(i + 1), 250);
+        Audio2.speak(el.dataset.play, { onend: advance, onerror: advance });
+      };
+      step(0);
+    });
+  }
+
   /* ---------------- confetti ---------------- */
   function confetti() {
     const layer = document.createElement("div");
@@ -1287,5 +1420,5 @@
     setTimeout(() => layer.remove(), 3200);
   }
 
-  window.UI = { renderHome, renderLesson, showFeedback, renderResult, renderArcade, renderMatch, renderIdiomLesson, BADGES };
+  window.UI = { renderHome, renderLesson, showFeedback, renderResult, renderArcade, renderMatch, renderIdiomLesson, renderReadingList, BADGES };
 })();

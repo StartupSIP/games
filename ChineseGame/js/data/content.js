@@ -144,12 +144,18 @@ window.LESSON_DATA = [
   { hanzi: "全力以赴", pinyin: "quán lì yǐ fù", toneNums: [2, 4, 3, 4], en: "Give it your all", emoji: "🔥", hsk: 6, type: "idiom", theme: "idioms" },
   { hanzi: "脚踏实地", pinyin: "jiǎo tà shí dì", toneNums: [3, 4, 2, 4], en: "Down-to-earth, grounded", emoji: "🦶", hsk: 6, type: "idiom", theme: "idioms" },
 
-  /* Featured "成语 of the Day" — carries an extra per-character breakdown
-     (chars / literal / note) used by the interactive idiom lesson. */
-  {
-    hanzi: "熟能生巧", pinyin: "shú néng shēng qiǎo", toneNums: [2, 2, 1, 3],
-    en: "Practice makes perfect", emoji: "🛠️", hsk: 5, type: "idiom", theme: "idioms",
-    literal: "familiar → can → produce → skill",
+  { hanzi: "熟能生巧", pinyin: "shú néng shēng qiǎo", toneNums: [2, 2, 1, 3], en: "Practice makes perfect", emoji: "🛠️", hsk: 5, type: "idiom", theme: "idioms" },
+];
+
+/*
+ * Per-character breakdowns for the interactive "成语 of the Day" lesson,
+ * keyed by hanzi. Kept out of LESSON_DATA so the quiz pools stay lean.
+ *   chars: [{ z: character, p: pinyin, m: meaning }]
+ *   literal / note: shown beneath the idiom in the lesson
+ */
+window.IDIOM_LESSONS = {
+  "熟能生巧": {
+    literal: "familiar → able → produce → skill",
     note: "Do something often enough and skill is born of it — the perfect motto for learning Chinese!",
     chars: [
       { z: "熟", p: "shú", m: "familiar, well-practised" },
@@ -158,7 +164,171 @@ window.LESSON_DATA = [
       { z: "巧", p: "qiǎo", m: "skill, cleverness" },
     ],
   },
-];
+  "马马虎虎": {
+    literal: "horse horse tiger tiger",
+    note: "A playful way to say something is just so-so, or that someone is careless.",
+    chars: [
+      { z: "马", p: "mǎ", m: "horse" },
+      { z: "马", p: "mǎ", m: "horse" },
+      { z: "虎", p: "hū", m: "tiger" },
+      { z: "虎", p: "hū", m: "tiger" },
+    ],
+  },
+  "入乡随俗": {
+    literal: "enter the village, follow its customs",
+    note: "When you're somewhere new, do as the locals do — 'When in Rome'.",
+    chars: [
+      { z: "入", p: "rù", m: "to enter" },
+      { z: "乡", p: "xiāng", m: "village, region" },
+      { z: "随", p: "suí", m: "to follow" },
+      { z: "俗", p: "sú", m: "customs" },
+    ],
+  },
+  "一举两得": {
+    literal: "one action, two gains",
+    note: "One move that gets you two benefits — 'kill two birds with one stone'.",
+    chars: [
+      { z: "一", p: "yì", m: "one" },
+      { z: "举", p: "jǔ", m: "an act, a move" },
+      { z: "两", p: "liǎng", m: "two" },
+      { z: "得", p: "dé", m: "to gain" },
+    ],
+  },
+  "画蛇添足": {
+    literal: "draw a snake and add feet",
+    note: "Ruining something by adding what wasn't needed — overdoing it.",
+    chars: [
+      { z: "画", p: "huà", m: "to draw" },
+      { z: "蛇", p: "shé", m: "snake" },
+      { z: "添", p: "tiān", m: "to add" },
+      { z: "足", p: "zú", m: "feet" },
+    ],
+  },
+  "对牛弹琴": {
+    literal: "play the zither to a cow",
+    note: "Wasting good words on someone who can't appreciate them.",
+    chars: [
+      { z: "对", p: "duì", m: "toward, at" },
+      { z: "牛", p: "niú", m: "cow" },
+      { z: "弹", p: "tán", m: "to play (strings)" },
+      { z: "琴", p: "qín", m: "zither, instrument" },
+    ],
+  },
+  "守株待兔": {
+    literal: "guard the stump, waiting for a rabbit",
+    note: "Waiting foolishly for luck instead of working for it.",
+    chars: [
+      { z: "守", p: "shǒu", m: "to guard" },
+      { z: "株", p: "zhū", m: "tree stump" },
+      { z: "待", p: "dài", m: "to wait for" },
+      { z: "兔", p: "tù", m: "rabbit" },
+    ],
+  },
+  "井底之蛙": {
+    literal: "a frog at the bottom of a well",
+    note: "Someone with a narrow view, who thinks their small world is everything.",
+    chars: [
+      { z: "井", p: "jǐng", m: "well" },
+      { z: "底", p: "dǐ", m: "bottom" },
+      { z: "之", p: "zhī", m: "of" },
+      { z: "蛙", p: "wā", m: "frog" },
+    ],
+  },
+  "塞翁失马": {
+    literal: "the old man of the frontier lost his horse",
+    note: "A misfortune may turn out to be a blessing in disguise.",
+    chars: [
+      { z: "塞", p: "sài", m: "frontier" },
+      { z: "翁", p: "wēng", m: "old man" },
+      { z: "失", p: "shī", m: "to lose" },
+      { z: "马", p: "mǎ", m: "horse" },
+    ],
+  },
+  "亡羊补牢": {
+    literal: "mend the pen after a sheep is lost",
+    note: "It's never too late to fix a problem and prevent more loss.",
+    chars: [
+      { z: "亡", p: "wáng", m: "to lose" },
+      { z: "羊", p: "yáng", m: "sheep" },
+      { z: "补", p: "bǔ", m: "to mend, repair" },
+      { z: "牢", p: "láo", m: "pen, fold" },
+    ],
+  },
+  "一帆风顺": {
+    literal: "one sail, a favourable wind",
+    note: "Everything going smoothly — 'smooth sailing'.",
+    chars: [
+      { z: "一", p: "yì", m: "one, whole" },
+      { z: "帆", p: "fān", m: "sail" },
+      { z: "风", p: "fēng", m: "wind" },
+      { z: "顺", p: "shùn", m: "favourable, smooth" },
+    ],
+  },
+  "全力以赴": {
+    literal: "go at it with all your strength",
+    note: "Give something your absolute best effort.",
+    chars: [
+      { z: "全", p: "quán", m: "full, complete" },
+      { z: "力", p: "lì", m: "strength" },
+      { z: "以", p: "yǐ", m: "in order to" },
+      { z: "赴", p: "fù", m: "to rush toward" },
+    ],
+  },
+  "脚踏实地": {
+    literal: "feet planted on solid ground",
+    note: "Practical and grounded — working steadily, step by step.",
+    chars: [
+      { z: "脚", p: "jiǎo", m: "feet" },
+      { z: "踏", p: "tà", m: "to step on" },
+      { z: "实", p: "shí", m: "solid" },
+      { z: "地", p: "dì", m: "ground" },
+    ],
+  },
+};
 
-// The idiom shown in the home "成语 of the Day" lesson card.
-window.FEATURED_IDIOM = window.LESSON_DATA.find((d) => d.hanzi === "熟能生巧");
+/* Pick a different 成语 each calendar day, cycling through all idioms, so the
+   "成语 of the Day" changes every day the user opens the app. */
+(function () {
+  const idioms = window.LESSON_DATA.filter((d) => d.type === "idiom");
+  const d = new Date();
+  const dayIdx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const base = idioms[((dayIdx % idioms.length) + idioms.length) % idioms.length];
+  window.FEATURED_IDIOM = Object.assign({}, base, window.IDIOM_LESSONS[base.hanzi] || {});
+})();
+
+/*
+ * Reading passages — short, graded mini-stories for the Reading section.
+ * Each line: hanzi, pinyin (with tone marks), en (translation).
+ * Tap any line to hear it; pinyin and English can be toggled on/off so the
+ * reader can try the characters first, then check themselves.
+ */
+window.READING_DATA = [
+  {
+    title: "我的家", titleEn: "My Family", level: 1, emoji: "🏠",
+    lines: [
+      { hanzi: "我家有四个人。", pinyin: "wǒ jiā yǒu sì gè rén.", en: "There are four people in my family." },
+      { hanzi: "爸爸、妈妈、我和妹妹。", pinyin: "bà ba, mā ma, wǒ hé mèi mei.", en: "Dad, Mom, me, and little sister." },
+      { hanzi: "我们都爱吃米饭。", pinyin: "wǒ men dōu ài chī mǐ fàn.", en: "We all love to eat rice." },
+      { hanzi: "我有一只小猫。", pinyin: "wǒ yǒu yì zhī xiǎo māo.", en: "I have a little cat." },
+      { hanzi: "它很可爱。", pinyin: "tā hěn kě ài.", en: "It is very cute." },
+    ],
+  },
+  {
+    title: "在学校", titleEn: "At School", level: 2, emoji: "🏫",
+    lines: [
+      { hanzi: "我每天去学校。", pinyin: "wǒ měi tiān qù xué xiào.", en: "I go to school every day." },
+      { hanzi: "我喜欢学习中文。", pinyin: "wǒ xǐ huan xué xí zhōng wén.", en: "I like studying Chinese." },
+      { hanzi: "同学们都很友好。", pinyin: "tóng xué men dōu hěn yǒu hǎo.", en: "My classmates are all friendly." },
+      { hanzi: "下课以后,我们一起打篮球。", pinyin: "xià kè yǐ hòu, wǒ men yì qǐ dǎ lán qiú.", en: "After class, we play basketball together." },
+    ],
+  },
+  {
+    title: "周末", titleEn: "The Weekend", level: 3, emoji: "🌳",
+    lines: [
+      { hanzi: "周末我喜欢去公园。", pinyin: "zhōu mò wǒ xǐ huan qù gōng yuán.", en: "On weekends I like to go to the park." },
+      { hanzi: "那里有很多树和花。", pinyin: "nà lǐ yǒu hěn duō shù hé huā.", en: "There are many trees and flowers there." },
+      { hanzi: "有时候我和朋友一起骑自行车。", pinyin: "yǒu shí hou wǒ hé péng you yì qǐ qí zì xíng chē.", en: "Sometimes I ride bikes with friends." },
+      { hanzi: "晚上我们一起吃晚饭,很开心。", pinyin: "wǎn shang wǒ men yì qǐ chī wǎn fàn, hěn kāi xīn.", en: "In the evening we eat dinner together — so happy." },
+    ],
+  },
+];
