@@ -4,7 +4,7 @@
  */
 (function () {
   const root = () => document.getElementById("app");
-  const APP_VERSION = "v17"; // shown in the footer so we can confirm the cache is fresh
+  const APP_VERSION = "v21"; // shown in the footer so we can confirm the cache is fresh
 
   const BADGES = {
     "first-steps": { icon: "🐣", name: "First Steps", desc: "Answered your first question" },
@@ -53,19 +53,44 @@
   ];
   const rand = (a) => a[Math.floor(Math.random() * a.length)];
 
-  // The mascot: a little panda whose mood we can swap via a CSS class.
+  // The mascot: a hand-drawn SVG panda whose expression follows its mood
+  // (the emoji panda could never look sad). Sized via font-size on .panda.
+  function pandaSvg(mood) {
+    const mouth = mood === "cheer" || mood === "happy"
+      ? `<path d="M25 42 Q32 51 39 42 Q32 46 25 42" fill="#3c3c3c"/>
+         <circle cx="16.5" cy="38.5" r="3.4" fill="#ffb3b3" opacity=".85"/>
+         <circle cx="47.5" cy="38.5" r="3.4" fill="#ffb3b3" opacity=".85"/>`
+      : mood === "sad"
+      ? `<path d="M26 46 Q32 41.5 38 46" fill="none" stroke="#3c3c3c" stroke-width="2.4" stroke-linecap="round"/>
+         <ellipse cx="45.8" cy="37" rx="1.9" ry="3" fill="#8fd0f8"/>`
+      : `<path d="M26 43 Q32 47.5 38 43" fill="none" stroke="#3c3c3c" stroke-width="2.4" stroke-linecap="round"/>`;
+    const pupilY = mood === "sad" ? 28.4 : 26.8;
+    return `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="14" cy="12" r="9" fill="#3c3c3c"/>
+      <circle cx="50" cy="12" r="9" fill="#3c3c3c"/>
+      <circle cx="14" cy="12" r="4" fill="#5c5c5c"/>
+      <circle cx="50" cy="12" r="4" fill="#5c5c5c"/>
+      <circle cx="32" cy="34" r="26" fill="#fff" stroke="#3c3c3c" stroke-width="2.5"/>
+      <ellipse cx="21.5" cy="29" rx="6.5" ry="8.5" fill="#3c3c3c" transform="rotate(-14 21.5 29)"/>
+      <ellipse cx="42.5" cy="29" rx="6.5" ry="8.5" fill="#3c3c3c" transform="rotate(14 42.5 29)"/>
+      <circle cx="23" cy="27.5" r="2.6" fill="#fff"/>
+      <circle cx="41" cy="27.5" r="2.6" fill="#fff"/>
+      <circle cx="23.8" cy="${pupilY}" r="1.2" fill="#3c3c3c"/>
+      <circle cx="41.8" cy="${pupilY}" r="1.2" fill="#3c3c3c"/>
+      <ellipse cx="32" cy="37.5" rx="3.6" ry="2.6" fill="#3c3c3c"/>
+      ${mouth}
+    </svg>`;
+  }
   function mascot(mood, bubble) {
-    const face = { happy: "🐼", cheer: "🐼", sad: "🐼", neutral: "🐼" }[mood] || "🐼";
     const b = bubble ? `<div class="bubble">${esc(bubble)}</div>` : "";
-    return `<div class="mascot ${mood}">${b}<div class="panda">${face}</div></div>`;
+    return `<div class="mascot ${mood}">${b}<div class="panda">${pandaSvg(mood)}</div></div>`;
   }
   function setMascot(mood, bubble) {
     const m = root().querySelector(".mascot");
     if (!m) return;
     m.className = "mascot " + mood;
-    const panda = m.querySelector(".panda");
     m.innerHTML = (bubble ? `<div class="bubble">${esc(bubble)}</div>` : "") +
-      `<div class="panda">🐼</div>`;
+      `<div class="panda">${pandaSvg(mood)}</div>`;
   }
 
   /* ---------------- HOME ---------------- */
@@ -124,14 +149,11 @@
 
         ${audioWarn}
 
-        <div class="hero">
-          ${mascot("happy", "你好! Let's play!")}
-        </div>
-
-        ${featuredIdiomCard()}
-
         <h2 class="section-title">Choose a level</h2>
         <div class="hsk-grid">${levelCards}</div>
+
+        ${featuredIdiomCard()}
+        ${readingCard(ctx)}
 
         <button class="arcade-cta" id="arcadeBtn">
           <span class="arcade-title">⚡ Arcade Rush</span>
@@ -197,6 +219,26 @@
     if (scBtn) scBtn.addEventListener("click", () => { Audio2.unlock(); openSoundCheck(); });
     const idiomBtn = root().querySelector("#idiomBtn");
     if (idiomBtn) idiomBtn.addEventListener("click", ctx.onIdiomLesson);
+    const readingBtn = root().querySelector("#readingBtn");
+    if (readingBtn) readingBtn.addEventListener("click", ctx.onReading);
+  }
+
+  // Home card that opens the Reading section. Stories are matched to the HSK
+  // level the user picked above, so the count follows the chosen level.
+  function readingCard(ctx) {
+    const all = window.READING_DATA || [];
+    if (!all.length) return "";
+    const n = all.filter((p) => p.level === ctx.selectedHsk).length;
+    return `
+      <button class="reading-cta" id="readingBtn">
+        <span class="reading-emoji">📖</span>
+        <span class="reading-cta-text">
+          <b>📖 Reading</b>
+          <span class="reading-zh">读一读小故事</span>
+          <small>${n} short ${n === 1 ? "story" : "stories"} · HSK ${ctx.selectedHsk} · tap to read</small>
+        </span>
+        <span class="idiom-go">→</span>
+      </button>`;
   }
 
   // Home card that opens the interactive "成语 of the Day" lesson.
@@ -307,8 +349,8 @@
     root().querySelector("#quitBtn").addEventListener("click", ctx.onQuit);
     wireQuestion(q, ctx);
 
-    // auto-play audio for listening modes
-    if (q.mode === "listen-match" || q.mode === "char-recognition" || q.mode === "phrase-idiom") {
+    // auto-play audio for listening / reading modes
+    if (q.mode === "listen-match" || q.mode === "char-recognition" || q.mode === "phrase-idiom" || q.mode === "measure") {
       setTimeout(() => Audio2.speak(q.item.hanzi), 350);
     }
   }
@@ -348,14 +390,19 @@
         ${hintBlock(q)}`;
     }
 
-    if (m === "tone-trainer") {
+    if (m === "measure") {
       return `
-        <div class="prompt audio-prompt">
-          <button class="bigplay" data-play="${esc(q.item.hanzi)}">🔊</button>
-          <button class="slow" data-slow="${esc(q.item.hanzi)}">🐢 slower</button>
-          <p class="hint">How many tones, in what order?</p>
+        <div class="prompt char-prompt">
+          <div class="measure-q">
+            <span class="mq-num">一</span>
+            <span class="mq-blank">?</span>
+            <span class="mq-noun">${esc(q.item.hanzi)}</span>
+          </div>
+          <div class="measure-en">${q.item.emoji ? q.item.emoji + " " : ""}${esc(q.item.en)}
+            <button class="bigplay tiny" data-play="${esc(q.item.hanzi)}">🔊</button></div>
+          <p class="hint">Which measure word (量词) fits?</p>
         </div>
-        ${choiceGrid(q.choices, "tone")}
+        ${choiceGrid(q.choices, "measure")}
         ${hintBlock(q)}`;
     }
 
@@ -418,9 +465,10 @@
           <span class="c-zh">${esc(c.hanzi)}</span>
           <span class="c-text">${esc(c.label)}</span></button>`;
       }
-      if (kind === "tone") {
-        return `<button class="choice tone-choice" data-i="${i}">
-          <span class="c-text">${esc(c.label)}</span></button>`;
+      if (kind === "measure") {
+        return `<button class="choice measure-choice" data-i="${i}">
+          <span class="c-hanzi">${esc(c.label)}</span>
+          <span class="c-py">${esc(c.pinyin)}</span></button>`;
       }
       if (kind === "sound") {
         return `<button class="choice sound-choice" data-i="${i}">
@@ -446,10 +494,6 @@
         { tag: "汉字", html: `<span class="hint-hz">${esc(it.hanzi)}</span>` },
         { tag: "拼音", html: Pinyin.colorize(it.pinyin, it.toneNums) },
       ];
-    }
-    if (q.mode === "tone-trainer") {
-      // pinyin would give the tones away, so only reveal the characters
-      return [{ tag: "汉字", html: `<span class="hint-hz">${esc(it.hanzi)}</span>` }];
     }
     if (q.mode === "char-recognition") {
       // characters are already on screen — go straight to pinyin
@@ -589,6 +633,38 @@
     }));
   }
 
+  // tone number of a pinyin syllable from its diacritic (0 = neutral)
+  function toneOf(syl) {
+    const marks = { 1: "āēīōūǖ", 2: "áéíóúǘ", 3: "ǎěǐǒǔǚ", 4: "àèìòùǜ" };
+    for (const t of [1, 2, 3, 4]) {
+      for (const ch of marks[t]) if (syl.indexOf(ch) >= 0) return t;
+    }
+    return 0;
+  }
+
+  // Full "一 + measure word + noun" phrase for a measure item, e.g. 一辆车.
+  // Applies 一 tone sandhi: yí before a 4th-tone measure word, else yì.
+  function measurePhrase(it) {
+    const mwTone = toneOf(it.mwPinyin);
+    const yiTone = mwTone === 4 ? 2 : 4;
+    const yiPy = yiTone === 2 ? "yí" : "yì";
+    return {
+      hanzi: "一" + it.mw + it.hanzi,
+      pinyin: yiPy + " " + it.mwPinyin + " " + it.pinyin,
+      toneNums: [yiTone, mwTone].concat(it.toneNums || []),
+    };
+  }
+
+  // What to show/say when revealing an answer: measure items reveal the whole
+  // phrase (一辆车); everything else reveals the word itself.
+  function feedbackReveal(it) {
+    if (it && it.mw) {
+      const ph = measurePhrase(it);
+      return { hanzi: ph.hanzi, pinyin: Pinyin.colorize(ph.pinyin, ph.toneNums), speak: ph.hanzi };
+    }
+    return { hanzi: it.hanzi, pinyin: Pinyin.colorize(it.pinyin, it.toneNums), speak: it.hanzi };
+  }
+
   /* Show correct/incorrect feedback, reveal the item, offer Continue. */
   function showFeedback(result, chosenTile, allTiles, onContinue) {
     allTiles.forEach((t) => (t.style.pointerEvents = "none"));
@@ -616,25 +692,23 @@
     }
 
     const it = result.item;
-    const banner = result.correct
-      ? `<span class="praise-zh">${esc(rand(PRAISE).zh)}</span>`
-      : `<span class="praise-zh muted">${esc(rand(ENCOURAGE).zh)}</span>`;
+    const rev = feedbackReveal(it);
     const fb = root().querySelector("#feedback");
     fb.className = "feedback pop-in " + (result.correct ? "ok" : "bad");
     fb.innerHTML = `
       <div class="fb-row">
         <div class="fb-mark">${result.correct ? "✓" : "✗"}</div>
         <div class="fb-info">
-          <div class="fb-hanzi">${esc(it.hanzi)}
+          <div class="fb-hanzi">${esc(rev.hanzi)}
             <button class="replay" id="replayBtn">🔊</button></div>
-          <div class="fb-pinyin">${Pinyin.colorize(it.pinyin, it.toneNums)}</div>
+          <div class="fb-pinyin">${rev.pinyin}</div>
           <div class="fb-en">${it.emoji ? it.emoji + " " : ""}${esc(it.en)}</div>
         </div>
       </div>
       <button class="cta continue" id="continueBtn">${result.gameOver ? "See results" : "Continue →"}</button>`;
-    fb.querySelector("#replayBtn").addEventListener("click", () => Audio2.speak(it.hanzi));
+    fb.querySelector("#replayBtn").addEventListener("click", () => Audio2.speak(rev.speak));
     fb.querySelector("#continueBtn").addEventListener("click", onContinue);
-    Audio2.speak(it.hanzi); // reinforce the sound on reveal
+    Audio2.speak(rev.speak); // reinforce the sound on reveal
     fb.scrollIntoView({ behavior: "smooth", block: "end" });
   }
 
@@ -843,7 +917,7 @@
     overlay.className = "pause-overlay";
     overlay.innerHTML = `
       <div class="pause-card">
-        <div class="pause-panda">🐼</div>
+        <div class="pause-panda">${pandaSvg("neutral")}</div>
         <h2>Paused</h2>
         <p>休息一下 — take a breather</p>
         <button class="cta" id="resumeBtn">▶︎ Resume</button>
@@ -971,13 +1045,14 @@
     if (!result.correct && chosenTile) { chosenTile.classList.add("wrong"); shake(chosenTile); }
 
     const it = result.item;
+    const rev = feedbackReveal(it);
     if (result.correct) {
       SFX.correct();
       if (result.combo >= 2) SFX.combo(result.combo);
       setMascot("cheer", result.isBoss ? "厉害!" : rand(PRAISE).zh);
       if (result.combo >= 3) screenGlow();
       floatPoints("+" + result.points);
-      Audio2.speak(it.hanzi);
+      Audio2.speak(rev.speak);
       setTimeout(() => advanceArcade(ctx), 1000); // keep the rush going
     } else {
       SFX.wrong();
@@ -989,16 +1064,16 @@
         <div class="fb-row">
           <div class="fb-mark">${result.timedOut ? "⏰" : "✗"}</div>
           <div class="fb-info">
-            <div class="fb-hanzi">${esc(it.hanzi)}
+            <div class="fb-hanzi">${esc(rev.hanzi)}
               <button class="replay" id="replayBtn">🔊</button></div>
-            <div class="fb-pinyin">${Pinyin.colorize(it.pinyin, it.toneNums)}</div>
+            <div class="fb-pinyin">${rev.pinyin}</div>
             <div class="fb-en">${it.emoji ? it.emoji + " " : ""}${esc(it.en)}</div>
           </div>
         </div>
         <button class="cta continue" id="continueBtn">${result.done ? "See results" : "Continue →"}</button>`;
-      fb.querySelector("#replayBtn").addEventListener("click", () => Audio2.speak(it.hanzi));
+      fb.querySelector("#replayBtn").addEventListener("click", () => Audio2.speak(rev.speak));
       fb.querySelector("#continueBtn").addEventListener("click", () => advanceArcade(ctx));
-      Audio2.speak(it.hanzi);
+      Audio2.speak(rev.speak);
       fb.scrollIntoView({ behavior: "smooth", block: "end" });
     }
   }
@@ -1269,6 +1344,125 @@
     setTimeout(() => Audio2.speak(it.hanzi), 350);
   }
 
+  /* ---------------- Reading section ---------------- */
+  let readStop = null; // when set, calling it cancels an in-progress "Read all"
+
+  function stopRead() { if (readStop) readStop(); }
+
+  function renderReadingList(ctx) {
+    const all = window.READING_DATA || [];
+    const hsk = ctx.selectedHsk;
+    // keep each story's index into the global array so the reader opens the right one
+    let entries = all.map((p, i) => ({ p, i })).filter((e) => e.p.level === hsk);
+    if (!entries.length) entries = all.map((p, i) => ({ p, i }));
+
+    const cards = entries.map(({ p, i }) => `
+      <button class="read-item" data-i="${i}">
+        <span class="read-item-emoji">${p.emoji || "📖"}</span>
+        <span class="read-item-text">
+          <span class="read-item-zh">${esc(p.title)}</span>
+          <small>${esc(p.titleEn)} · HSK ${p.level} · ${p.lines.length} lines</small>
+        </span>
+        <span class="idiom-go">→</span>
+      </button>`).join("");
+
+    root().innerHTML = `
+      <div class="lesson reading-screen">
+        <div class="lesson-top">
+          <button class="quit" id="quitBtn" title="Back home">✕</button>
+          <div class="il-tag">📖 Reading · HSK ${hsk}</div>
+        </div>
+        ${mascot("happy", "读一读!")}
+        <p class="hint center">HSK ${hsk} stories — pick one to read and hear</p>
+        <div class="read-list">${cards}</div>
+      </div>`;
+
+    root().querySelector("#quitBtn").addEventListener("click", ctx.onHome);
+    root().querySelectorAll(".read-item").forEach((b) =>
+      b.addEventListener("click", () => renderReading(ctx, +b.dataset.i)));
+  }
+
+  function renderReading(ctx, idx) {
+    const list = window.READING_DATA || [];
+    const p = list[idx];
+    if (!p) return renderReadingList(ctx);
+
+    const lines = p.lines.map((ln, i) => `
+      <div class="read-line" data-i="${i}" data-play="${esc(ln.hanzi)}">
+        <div class="rl-hanzi">${esc(ln.hanzi)} <span class="rl-spk">🔊</span></div>
+        <div class="rl-py">${esc(ln.pinyin)}</div>
+        <div class="rl-en">${esc(ln.en)}</div>
+      </div>`).join("");
+
+    root().innerHTML = `
+      <div class="lesson reading-view show-py">
+        <div class="lesson-top">
+          <button class="quit" id="backBtn" title="Back to stories">←</button>
+          <div class="il-tag">${p.emoji} ${esc(p.title)} · ${esc(p.titleEn)}</div>
+        </div>
+        <div class="read-controls">
+          <button class="read-toggle on" id="togglePy">拼音 Pinyin</button>
+          <button class="read-toggle" id="toggleEn">A文 English</button>
+          <button class="read-all" id="readAll">▶︎ Read all</button>
+        </div>
+        <div class="qcard read-card">${lines}</div>
+        <div class="result-actions">
+          <button class="cta ghost" id="readHome">Done 👍</button>
+        </div>
+      </div>`;
+
+    const view = root().querySelector(".reading-view");
+    root().querySelector("#backBtn").addEventListener("click", () => { stopRead(); renderReadingList(ctx); });
+    root().querySelector("#readHome").addEventListener("click", () => { stopRead(); ctx.onHome(); });
+
+    const togglePy = root().querySelector("#togglePy");
+    const toggleEn = root().querySelector("#toggleEn");
+    togglePy.addEventListener("click", () => {
+      view.classList.toggle("show-py");
+      togglePy.classList.toggle("on", view.classList.contains("show-py"));
+    });
+    toggleEn.addEventListener("click", () => {
+      view.classList.toggle("show-en");
+      toggleEn.classList.toggle("on", view.classList.contains("show-en"));
+    });
+
+    // tap any line to hear just that line
+    const lineEls = Array.from(root().querySelectorAll(".read-line"));
+    lineEls.forEach((el) => el.addEventListener("click", () => {
+      stopRead();
+      lineEls.forEach((x) => x.classList.remove("reading-now"));
+      el.classList.add("reading-now");
+      SFX.tap();
+      Audio2.speak(el.dataset.play, { onend: () => el.classList.remove("reading-now") });
+    }));
+
+    // "Read all" — speak each line in sequence, highlighting as it goes
+    const readAllBtn = root().querySelector("#readAll");
+    readAllBtn.addEventListener("click", () => {
+      if (readStop) { stopRead(); return; }
+      readAllBtn.textContent = "⏹ Stop";
+      let cancelled = false;
+      readStop = () => {
+        cancelled = true;
+        lineEls.forEach((x) => x.classList.remove("reading-now"));
+        readAllBtn.textContent = "▶︎ Read all";
+        readStop = null;
+        window.speechSynthesis && window.speechSynthesis.cancel();
+      };
+      const step = (i) => {
+        if (cancelled) return;
+        if (i >= lineEls.length) { if (readStop) readStop(); return; }
+        lineEls.forEach((x) => x.classList.remove("reading-now"));
+        const el = lineEls[i];
+        el.classList.add("reading-now");
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        const advance = () => setTimeout(() => step(i + 1), 250);
+        Audio2.speak(el.dataset.play, { onend: advance, onerror: advance });
+      };
+      step(0);
+    });
+  }
+
   /* ---------------- confetti ---------------- */
   function confetti() {
     const layer = document.createElement("div");
@@ -1287,5 +1481,5 @@
     setTimeout(() => layer.remove(), 3200);
   }
 
-  window.UI = { renderHome, renderLesson, showFeedback, renderResult, renderArcade, renderMatch, renderIdiomLesson, BADGES };
+  window.UI = { renderHome, renderLesson, showFeedback, renderResult, renderArcade, renderMatch, renderIdiomLesson, renderReadingList, BADGES };
 })();

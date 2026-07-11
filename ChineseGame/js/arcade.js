@@ -10,10 +10,8 @@
 (function () {
   const DATA = window.LESSON_DATA;
 
-  // single-tap modes only, so the timer stays fair and fast.
-  // Weighted: meaning/recognition dominate, tone questions are now rare
-  // (one slot in five) so the rush feels less like a tone drill.
-  const WORD_MODES = ["listen-match", "listen-match", "char-recognition", "char-recognition", "tone-trainer"];
+  // single-tap word modes, so the timer stays fair and fast.
+  const WORD_MODES = ["listen-match", "char-recognition"];
   const BOSS_MODE = "phrase-idiom";
 
   const WORD_TIME = 8000;   // ms
@@ -30,6 +28,7 @@
   let wordPool = [];
   let bossPool = [];
   let sentencePool = [];
+  let measurePool = [];
 
   function start(opts) {
     const hsk = opts && opts.hsk ? opts.hsk : "all";
@@ -42,6 +41,9 @@
       : DATA.filter((d) => d.type === "phrase" || d.type === "idiom");
     sentencePool = DATA.filter((d) => d.hanzi.length >= 2 && (hsk === "all" || d.hsk === hsk));
     if (sentencePool.length < 1) sentencePool = DATA.filter((d) => d.hanzi.length >= 2);
+    const md = window.MEASURE_DATA || [];
+    measurePool = md.filter((d) => hsk === "all" || d.hsk === hsk);
+    if (measurePool.length < 4) measurePool = md;
 
     s = {
       hsk,
@@ -93,6 +95,12 @@
         q = Game.buildQuestion(item, sentencePool, "sentence");
         q.isBoss = false;
         q.timeLimit = SENTENCE_TIME;
+      } else if (roll < 0.6 && measurePool.length >= 4) {
+        // Measure-word challenge: pick the right classifier
+        const item = pickItem(measurePool);
+        q = Game.buildQuestion(item, measurePool, "measure");
+        q.isBoss = false;
+        q.timeLimit = WORD_TIME;
       } else {
         const item = pickItem(wordPool);
         const mode = WORD_MODES[Math.floor(Math.random() * WORD_MODES.length)];
@@ -130,7 +138,7 @@
       Missions.record("correct", 1);
       Missions.record("combo", s.combo);
       if (q.isBoss) Missions.record("boss", 1);
-      if (q.mode === "tone-trainer") Missions.record("tone", 1);
+      if (q.mode === "measure") Missions.record("measure", 1);
     } else {
       s.combo = 0;
       s.lives -= 1;

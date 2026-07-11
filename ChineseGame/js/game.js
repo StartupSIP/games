@@ -19,10 +19,10 @@
       icon: "🔊",
       blurb: "See the meaning, find the spoken word",
     },
-    "tone-trainer": {
-      label: "Tone Trainer",
-      icon: "🎚️",
-      blurb: "Hear it, name the tones",
+    "measure": {
+      label: "Measure Words",
+      icon: "🧮",
+      blurb: "Pick the right measure word (量词)",
     },
     "char-recognition": {
       label: "Read & Hear",
@@ -53,6 +53,14 @@
 
   /* ---------- pool selection ---------- */
   function poolFor(mode, hsk) {
+    if (mode === "measure") {
+      let mpool = window.MEASURE_DATA || [];
+      if (hsk && hsk !== "all") {
+        const atLevel = mpool.filter((d) => d.hsk === hsk);
+        if (atLevel.length >= 4) mpool = atLevel; // else keep full set so there's enough
+      }
+      return mpool;
+    }
     let pool = DATA;
     if (mode === "phrase-idiom") {
       pool = DATA.filter((d) => d.type === "phrase" || d.type === "idiom");
@@ -76,37 +84,6 @@
     return others.slice(0, n);
   }
 
-  function tonePattern(toneNums) {
-    return toneNums.map((t) => (t === 0 ? "•" : t)).join("-");
-  }
-
-  function makeTonePatternChoices(item, pool) {
-    const correct = tonePattern(item.toneNums);
-    const seen = new Set([correct]);
-    const out = [{ label: correct, correct: true }];
-    // distractors: real patterns of the same length from the pool
-    const sameLen = SRS.shuffle(
-      pool.filter((d) => d.toneNums.length === item.toneNums.length)
-    );
-    for (const d of sameLen) {
-      const p = tonePattern(d.toneNums);
-      if (!seen.has(p)) {
-        seen.add(p);
-        out.push({ label: p, correct: false });
-      }
-      if (out.length >= 4) break;
-    }
-    // if not enough, synthesise random patterns
-    while (out.length < 4) {
-      const len = item.toneNums.length;
-      const p = Array.from({ length: len }, () => 1 + Math.floor(Math.random() * 4)).join("-");
-      if (!seen.has(p)) {
-        seen.add(p);
-        out.push({ label: p, correct: false });
-      }
-    }
-    return SRS.shuffle(out);
-  }
 
   function buildQuestion(item, pool, mode) {
     if (mode === "sentence") {
@@ -115,12 +92,22 @@
       return { mode, item, choices: [], answer: item.hanzi, tiles };
     }
 
-    if (mode === "tone-trainer") {
-      return {
-        mode,
-        item,
-        choices: makeTonePatternChoices(item, pool),
+    if (mode === "measure") {
+      const seen = new Set([item.mw]);
+      const distractors = [];
+      const addFrom = (arr) => {
+        for (const d of SRS.shuffle(arr.slice())) {
+          if (distractors.length >= 3) break;
+          if (!seen.has(d.mw)) { seen.add(d.mw); distractors.push({ label: d.mw, pinyin: d.mwPinyin, correct: false }); }
+        }
       };
+      addFrom(pool);
+      if (distractors.length < 3) addFrom(window.MEASURE_DATA || []); // top up from full set
+      const choices = SRS.shuffle([
+        { label: item.mw, pinyin: item.mwPinyin, correct: true },
+        ...distractors,
+      ]);
+      return { mode, item, choices };
     }
 
     // meaning-based choices (english) for listen-match / char-recognition / phrase-idiom
@@ -198,7 +185,7 @@
       session.xpGained += gained;
       Missions.record("correct", 1);
       Missions.record("combo", session.combo);
-      if (q.mode === "tone-trainer") Missions.record("tone", 1);
+      if (q.mode === "measure") Missions.record("measure", 1);
     } else {
       session.combo = 0;
       session.hearts -= 1;
@@ -267,7 +254,7 @@
   window.Game = {
     MODES,
     start, current, answer, next, finish,
-    poolFor, getSession, tonePattern, buildQuestion,
+    poolFor, getSession, buildQuestion,
     QUESTIONS_PER_LESSON,
   };
 })();

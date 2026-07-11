@@ -23,7 +23,7 @@
     { id: "points1000", icon: "🏆", label: "Score 1000 in one Rush", metric: "points_game", target: 1000, reward: 30, kind: "max" },
     { id: "points2000", icon: "🚀", label: "Score 2000 in one Rush", metric: "points_game", target: 2000, reward: 50, kind: "max" },
     { id: "boss2", icon: "👹", label: "Beat 2 boss words", metric: "boss", target: 2, reward: 40, kind: "count" },
-    { id: "tone5", icon: "🎚️", label: "Nail 5 tone questions", metric: "tone", target: 5, reward: 35, kind: "count" },
+    { id: "measure5", icon: "🧮", label: "Nail 5 measure words", metric: "measure", target: 5, reward: 35, kind: "count" },
     { id: "games2", icon: "🎮", label: "Play 2 games", metric: "games", target: 2, reward: 25, kind: "count" },
   ];
   const BY_ID = {};
